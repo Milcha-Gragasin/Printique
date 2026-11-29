@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://edarmbfyexhppaqempkg.supabase.co wss://edarmbfyexhppaqempkg.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://edarmbfyexhppaqempkg.supabase.co; connect-src 'self' https://edarmbfyexhppaqempkg.supabase.co wss://edarmbfyexhppaqempkg.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Printique</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,10 +22,11 @@
   </div>
 </header>
 <main id="app" tabindex="-1"></main>
-<footer class="foot"><div class="wrap foot-in"><div><b>Printique</b><p id="fshop"></p></div><div><b>Contact</b><p id="fcontact"></p></div><div><b>Pickup &amp; payment</b><p>Pickup only<br>GCash or cash on pickup</p></div></div><div class="wrap foot-note">Frontend prototype</div></footer>
+<footer class="foot"><div class="wrap foot-in"><div><b>Printique</b><p id="fshop"></p></div><div><b>Contact</b><p id="fcontact"></p></div><div><b>Pickup &amp; payment</b><p>Pickup only<br>GCash or cash on pickup</p></div></div><div class="wrap foot-note"><a href="#privacy">Privacy Notice</a> · <a href="#terms">Terms</a></div></footer>
 <dialog id="dlg"><form id="dlgForm"><h3 id="dlgT"></h3><div id="dlgB"></div>
 <div class="row end"><button type="button" class="btn ghost" id="dlgCancel">Cancel</button><button class="btn" id="dlgOk">OK</button></div></form></dialog>
 <div id="toasts" aria-live="polite"></div>
+<div id="slip" aria-hidden="true"></div>
 <!-- Pinned version + SRI hash. To upgrade: change the version and take the new hash for /dist/umd/supabase.js from https://data.jsdelivr.com/v1/packages/npm/@supabase/supabase-js@VERSION?structure=flat -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha256-iBavBNmRXbuhiC1vhPC0AtxAJoBjpj2cZtJPUvNxwmM=" crossorigin="anonymous"></script>
 <script src="js/data.js"></script>

@@ -1,7 +1,7 @@
 /* Printique – connected to Supabase (database + login). */
 /* password-reset links come back with #...type=recovery (or #error_code=...). Read them before the Supabase library clears the hash. */
-/* Email password reset is OFF for now. Set to true once Supabase's redirect URL + email are set up. */
-const EMAIL_RESET = false;
+/* Email password reset is switched on in Admin → Settings (settings.emailReset) once Supabase's SMTP + redirect URL are set up. */
+const emailReset = () => db.settings.emailReset === true;
 let recovery = /[#&]type=recovery\b/.test(location.hash), linkErr = /[#&]error_code=/.test(location.hash), booted = false;
 const SUPABASE_URL = 'https://edarmbfyexhppaqempkg.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_vBsnhEwMBQyz_zJ4ML7JTA_IJdXRoLp'; // public key, safe in the browser
@@ -23,8 +23,8 @@ const filtered = () => db.orders.filter(o => (!F.status || o.status === F.status
 /* ---------- database helpers ---------- */
 const toService = r => ({id: +r.id, name: r.name, desc: r.description || '', icon: r.icon, unit: r.unit, eta: r.eta, groupLabel: r.group_label, subLabel: r.sub_label, askCopies: r.ask_copies, needsFile: r.needs_file, active: r.active, variants: r.variants || [], addons: r.addons || [], choices: r.choices || []});
 const fromService = v => ({name: v.name, description: v.desc, icon: v.icon, unit: v.unit, eta: v.eta, group_label: v.groupLabel, sub_label: v.subLabel, ask_copies: v.askCopies, needs_file: v.needsFile, active: v.active, variants: v.variants, addons: v.addons, choices: v.choices});
-const toOrder = r => ({id: r.id, uid: r.user_id, sid: r.items?.[0]?.sid, items: r.items || [], files: r.files || [], filesVia: /^WI-/.test(r.id) ? 'counter' : 'facebook', fbname: r.fbname || '', notes: r.notes || '', pay: r.pay, ref: r.ref || '', payStatus: r.pay_status, status: r.status, total: +r.total, date: r.created_at, updated: r.updated_at || '', notified: r.notified || '', cancelledBy: r.cancelled_by || '', cancelReason: r.cancel_reason || '', refunded: r.refunded || ''});
-const toUser = r => ({id: r.id, name: r.name || '', email: r.email || '', phone: r.phone || '', role: r.role});
+const toOrder = r => ({id: r.id, uid: r.user_id, sid: r.items?.[0]?.sid, items: r.items || [], files: r.files || [], filesVia: /^WI-/.test(r.id) ? 'counter' : 'facebook', fbname: r.fbname || '', notes: r.notes || '', pay: r.pay, ref: r.ref || '', payStatus: r.pay_status, status: r.status, total: +r.total, date: r.created_at, updated: r.updated_at || '', notified: r.notified || '', cancelledBy: r.cancelled_by || '', cancelReason: r.cancel_reason || '', refunded: r.refunded || '', readyAt: r.ready_at || '', doneAt: r.done_at || '', uploads: Array.isArray(r.uploads) ? r.uploads : [], filesDeleted: r.files_deleted_at || '', emailed: r.emailed_at || ''});
+const toUser = r => ({id: r.id, name: r.name || '', email: r.email || '', phone: r.phone || '', role: r.role, fbName: r.fb_name || '', prefPay: ['gcash', 'cop'].includes(r.pref_pay) ? r.pref_pay : ''});
 const nowIso = () => new Date().toISOString();
 const dbErr = r => { if (r.error) { console.error(r.error); toast(r.error.message || 'Something went wrong. Please try again.', 'bad'); return true; } return false; };
 async function loadServices() {
@@ -106,7 +106,7 @@ const pickupText = o => {
   const t = pickupDate(o); if (t === null) return '';
   const n = manila(new Date()), diff = Math.round((t - Date.UTC(n.y, n.m - 1, n.d)) / DAY_MS), d = new Date(t).toLocaleDateString('en-PH', {weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC'});
   return diff < 0 ? 'Should be ready soon' : diff === 0 ? 'Today (' + d + ')' : diff === 1 ? 'Tomorrow (' + d + ')' : d; };
-const etaNote = o => { const t = o.status === 'Ready for pickup' ? '' : pickupText(o); return t ? `<p class="note"><b>Estimated pickup:</b> ${esc(t)}<br><small>Based on our usual "Ready in" time for your items. ${isWalkin(o) ? '' : 'We start once your files arrive on Facebook.'}</small></p>` : ''; };
+const etaNote = o => { const t = o.status === 'Ready for pickup' ? '' : pickupText(o); return t ? `<p class="note"><b>Estimated pickup:</b> ${esc(t)}<br><small>Based on our usual "Ready in" time for your items. ${isWalkin(o) ? '' : 'We start once we have your files.'}</small></p>` : ''; };
 const ICONS = {
   doc:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   photo:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m4 18 5-5 4 4 3-3 4 4"/>',
@@ -179,6 +179,59 @@ const plist = s => `<div class="plist">${gs(s).map(g => `<div>${g ? `<b>${esc(g)
 const FILE_EXT = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'ppt', 'pptx', 'pub', 'txt', 'rtf', 'odt', 'ods', 'odp', 'jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'tif', 'tiff', 'heic'];
 const FEE = 'A fee applies for editing and formatting files that are not ready to print.';
 
+/* ---------- follow-up lists: unclaimed (Ready too long) and stale (Pending, nothing received) ---------- */
+const setN = (k, d) => { const n = parseInt(db.settings[k], 10); return n > 0 ? n : d; };
+const ageDays = t => (Date.now() - new Date(t).getTime()) / DAY_MS;
+const daysText = t => { const n = Math.floor(ageDays(t)); return n <= 0 ? 'today' : n === 1 ? '1 day' : n + ' days'; };
+const readySince = o => o.readyAt || o.notified || o.updated || o.date;
+const upFiles = o => o.uploads.filter(u => u.kind === 'file');
+const upReceipts = o => o.uploads.filter(u => u.kind === 'receipt');
+const unclaimedList = () => db.orders.filter(o => o.status === 'Ready for pickup' && ageDays(readySince(o)) >= setN('unclaimedDays', 3));
+/* stale = Pending online order, no payment claimed (cash or rejected GCash), no uploaded files, older than N days */
+const staleList = () => db.orders.filter(o => o.status === 'Pending' && !isWalkin(o) && ['Pay at pickup', 'Rejected'].includes(o.payStatus) && !upFiles(o).length && ageDays(o.date) >= setN('staleDays', 5));
+/* GCash orders can't move past Pending until the payment is Verified (also enforced in the database) */
+const gcashBlocked = (o, nv) => o.pay === 'gcash' && o.payStatus !== 'Verified' && ['Printing', 'Ready for pickup', 'Completed'].includes(nv);
+
+/* ---------- printable job slip ---------- */
+const slipHtml = o => { const st = db.settings, ph = isWalkin(o) ? '' : db.users.find(u => u.id === o.uid)?.phone, pk = pickupText(o), names = [...upFiles(o).map(u => u.name), ...o.files];
+  return `<article class="slip"><header><b>${esc(st.name)}</b><span>${esc(st.phone)}</span></header><div class="sl-id">${esc(o.id)}</div>
+<p><b>${esc(custName(o))}</b>${ph ? ' · ' + esc(ph) : ''}${o.fbname && !isWalkin(o) ? '<br>Facebook: ' + esc(o.fbname) : ''}<br>Placed ${esc(fmt(o.date))}${pk ? '<br>Pickup: <b>' + esc(pk) + '</b>' : ''}</p>
+<table><tbody>${itemsOf(o).map(it => `<tr><td>${esc(sName(it))}<br><small>${esc(it.item)}${it.addons?.length ? ' + ' + it.addons.map(esc).join(', ') : ''}</small></td><td>${+it.qty}${it.copies > 1 ? ' × ' + +it.copies : ''}</td><td>${peso(it.total)}</td></tr>`).join('')}</tbody></table>
+${o.notes ? `<p class="sl-notes"><b>Notes:</b> ${esc(o.notes)}</p>` : ''}${names.length ? `<p><small>Files: ${names.map(esc).join(', ')}</small></p>` : ''}
+<div class="sl-tot"><span>Total</span><b>${peso(o.total)}</b></div><p><small>${o.pay === 'gcash' ? 'GCash' + (o.ref ? ' ref ' + esc(o.ref) : '') : 'Cash'} · ${esc(o.payStatus)} · ${esc(o.status)}</small></p>
+<footer>☐ Printed &nbsp; ☐ Checked &nbsp; ☐ Claimed</footer></article>`; };
+const printSlips = list => { if (!list.length) return toast('No orders to print.', 'warn'); const d = $('#dlg'); if (d.open) d.close(); $('#slip').innerHTML = list.map(slipHtml).join(''); setTimeout(() => window.print(), 50); };
+addEventListener('afterprint', () => { const s = $('#slip'); if (s) s.innerHTML = ''; });
+
+/* ---------- uploads (Supabase Storage: private buckets order-files and receipts) ---------- */
+const MAX_FILE = 25 * 1048576, MAX_RCPT = 5 * 1048576, MAX_FILES = 10;
+const RCPT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'];
+const MIME = {pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', csv: 'text/csv', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', pub: 'application/x-mspublisher', txt: 'text/plain', rtf: 'application/rtf', odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet', odp: 'application/vnd.oasis.opendocument.presentation', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', tif: 'image/tiff', tiff: 'image/tiff', heic: 'image/heic', heif: 'image/heif'};
+const extOf = n => (String(n).match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase();
+const mimeOf = f => f.type || MIME[extOf(f.name)] || 'application/octet-stream';
+const kb = n => +n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(+n / 1024)) + ' KB';
+const safeName = n => String(n).normalize('NFKD').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').slice(-80) || 'file';
+const checkFile = (f, kind) => kind === 'receipt'
+  ? (!RCPT_TYPES.includes(mimeOf(f)) ? `${f.name}: please choose a photo or screenshot (JPG, PNG, WEBP or HEIC).` : f.size > MAX_RCPT ? `${f.name} is over 5 MB.` : '')
+  : (!FILE_EXT.includes(extOf(f.name)) ? `${f.name}: this file type isn't accepted.` : f.size > MAX_FILE ? `${f.name} is over 25 MB.` : !f.size ? `${f.name} is empty.` : '');
+const bucketOf = u => u.kind === 'receipt' ? 'receipts' : 'order-files';
+/* uploads each {file, kind}, then records it on the order; returns the names that failed */
+const uploadAll = async (id, list, onStep) => { const fail = []; let n = 0;
+  for (const {file, kind} of list) { onStep?.(++n, list.length, file.name);
+    const path = `${db.me.id}/${id}/${Math.random().toString(36).slice(2, 8)}-${safeName(file.name)}`;
+    const r = await sb.storage.from(bucketOf({kind})).upload(path, file, {contentType: mimeOf(file), upsert: false});
+    if (r.error) { console.error(r.error); fail.push(file.name); continue; }
+    const a = await sb.rpc('attach_upload', {p_id: id, p_path: path, p_name: file.name, p_kind: kind});
+    if (a.error) { console.error(a.error); fail.push(file.name); } }
+  return fail; };
+const uploadsHtml = o => (o.uploads.length ? `<ul class="flist ups">${o.uploads.map(u => `<li><span>${u.kind === 'receipt' ? '<b>GCash receipt</b> · ' : ''}${esc(u.name)} <small>${kb(u.size)}</small>${u.kind === 'receipt' ? `<br><img class="rthumb" alt="GCash receipt for ${esc(o.id)}" data-path="${esc(u.path)}" data-b="receipts" hidden>` : ''}</span><a class="btn ghost sm" data-path="${esc(u.path)}" data-b="${bucketOf(u)}" target="_blank" rel="noopener noreferrer">Open</a></li>`).join('')}</ul>` : '')
+  + (o.filesDeleted ? `<p class="note">Print files were removed on ${esc(fmt(o.filesDeleted))} (kept 14 days after the order is done).</p>` : '');
+/* fills the Open links / receipt thumbnails inside el with 10-minute signed links */
+const fillLinks = async el => { const els = [...el.querySelectorAll('[data-path]')]; if (!els.length) return;
+  for (const b of ['order-files', 'receipts']) { const mine = els.filter(x => x.dataset.b === b), ps = [...new Set(mine.map(x => x.dataset.path))]; if (!ps.length) continue;
+    const r = await sb.storage.from(b).createSignedUrls(ps, 600); if (r.error) { console.error(r.error); continue; }
+    (r.data || []).forEach(x => { if (!x.signedUrl) return; mine.filter(m => m.dataset.path === x.path).forEach(m => { if (m.tagName === 'IMG') { m.src = x.signedUrl; m.hidden = false; } else m.href = x.signedUrl; }); }); } };
+
 /* ---------- views ---------- */
 const views = {};
 views.home = () => {
@@ -188,10 +241,10 @@ views.home = () => {
   <div class="row"><a class="btn" href="#order">Start an order</a><a class="btn ghost" href="#services">See prices</a><a class="btn ghost" href="#track">Track an order</a></div></div>
   <div class="sheet" aria-hidden="true"><div class="ticket"><div class="cmyk"><i></i><i></i><i></i><i></i></div><small>ORDER SUMMARY</small><b>Docs printing: text only</b>
   <ul><li>A4 · Black &amp; white<span>₱3.00/page</span></li><li>10 pages × 1 copy<span></span></li><li>Pickup · Cash or GCash<span></span></li></ul><div class="tot"><span>Total</span><b>₱30.00</b></div></div></div></div>
-  <div class="wrap"><div class="card facts"><span><b>Pickup only</b>${esc(s.address)}</span><span><b>Open</b>${esc(s.hours)}</span><span><b>Contact</b>${esc(s.email)}</span><span><b>Pay with</b>GCash or cash on pickup</span></div>${closureNote()}</div>
+  <div class="wrap"><div class="card facts"><span><b>Pickup only</b>${esc(s.address)}</span><span><b>Open</b>${esc(s.hours)}</span><span><b>Contact</b>${esc(s.email)}</span><span><b>Pay with</b>GCash or cash on pickup</span></div>${pauseNote()}${closureNote()}</div>
   <div class="wrap"><section class="sec"><div class="row between"><h2>Popular services</h2><a class="more" href="#services">View all services →</a></div><div class="grid four">${list.map(x => svcCard(x)).join('')}</div></section></div>
-  <section class="band"><div class="wrap"><h2>How an order works</h2><ol class="steps"><li><h3>Order</h3>Pick your service, then send your files on our Facebook page.</li><li><h3>Customize</h3>Pick your size, color and quantity.</li><li><h3>Pay</h3>Send GCash or choose cash on pickup.</li><li><h3>Pick up</h3>Collect it when the status says Ready.</li></ol></div></section>
-  <div class="wrap"><div class="card cta"><div><h2>Ready to print?</h2><p>Create an account, place your order, send your file on our Facebook page, and we'll have it ready for pickup.</p></div><a class="btn" href="#login/new">Create an account</a></div></div>`;
+  <section class="band"><div class="wrap"><h2>How an order works</h2><ol class="steps"><li><h3>Order</h3>Pick your service and upload your files (or send them on our Facebook page).</li><li><h3>Customize</h3>Pick your size, color and quantity.</li><li><h3>Pay</h3>Send GCash or choose cash on pickup.</li><li><h3>Pick up</h3>Collect it when the status says Ready.</li></ol></div></section>
+  <div class="wrap"><div class="card cta"><div><h2>Ready to print?</h2><p>Create an account, place your order, upload your files, and we'll have it ready for pickup.</p></div><a class="btn" href="#login/new">Create an account</a></div></div>`;
 };
 const svcCard = (s, full) => `<article class="card svc">${ic(s.icon)}<h3>${esc(s.name)}</h3><p>${esc(s.desc)}</p>${full ? plist(s) : `<div class="price">From ${peso(minP(s))}<small> per ${esc(unitOf(s))}</small></div>`}<small>Ready in: ${esc(s.eta)}</small>
 <div class="row"><a class="btn sm" href="#order/${s.id}">Order this</a></div></article>`;
@@ -212,7 +265,7 @@ views.login = mode => {
   <label>Email<input name="email" type="email" autocomplete="username" placeholder="name@gmail.com"></label>
   ${reg ? '<label>Mobile number (optional)<input name="phone" autocomplete="tel" placeholder="09XXXXXXXXX"></label>' : ''}
   ${pwField('Password', 'pw', (reg ? 'new' : 'current') + '-password')}${reg ? pwField('Confirm password', 'pw2', 'new-password') : ''}
-  ${reg ? '' : '<a href="#forgot">Forgot password?</a>'}<ul class="errs err" id="errs"></ul><button class="btn">${reg ? 'Create account' : 'Log in'}</button></form>
+  ${reg ? '<label class="row"><input type="checkbox" name="agree" style="width:auto"><span>I have read and agree to the <a href="#privacy" target="_blank" rel="noopener">Privacy Notice</a> and <a href="#terms" target="_blank" rel="noopener">Terms</a>.</span></label>' : '<a href="#forgot">Forgot password?</a>'}<ul class="errs err" id="errs"></ul><button class="btn">${reg ? 'Create account' : 'Log in'}</button></form>
   <a href="#login${reg ? '' : '/new'}">${reg ? 'Already registered? Log in' : 'New here? Create an account'}</a></div>`;
   $('#af').onsubmit = async e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), em = f.email.trim().toLowerCase(), ph = (f.phone || '').trim(), er = [], btn = e.target.querySelector('button');
@@ -222,12 +275,13 @@ views.login = mode => {
       if (f.pw.length < 8) er.push('Password needs at least 8 characters.');
       else if (f.pw !== f.pw2) er.push('Passwords do not match.');
       if (ph && kindOf(ph) !== 'phone') er.push('Enter a valid mobile number (09XXXXXXXXX) or leave it blank.');
+      if (!f.agree) er.push('Please tick the box to agree to the Privacy Notice and Terms.');
     } else if (!f.pw) er.push('Enter your password.');
     $('#errs').innerHTML = er.map(x => `<li>${esc(x)}</li>`).join(''); if (er.length) return;
     btn.disabled = true;
     try {
       if (!reg) { const r = await sb.auth.signInWithPassword({email: em, password: f.pw}); if (r.error) throw r.error; return await enterAs(); }
-      const r = await sb.auth.signUp({email: em, password: f.pw, options: {data: {name: f.name.trim(), phone: nphone(ph)}}});
+      const r = await sb.auth.signUp({email: em, password: f.pw, options: {data: {name: f.name.trim(), phone: nphone(ph), agreed: true}}});
       if (r.error) throw r.error;
       if (!r.data.session) { ask('Check your email', `<p>We sent a confirmation link to <b>${esc(em)}</b>. Open it, then log in.</p>`); goTo('#login'); return; }
       await enterAs();
@@ -236,7 +290,7 @@ views.login = mode => {
   };
 };
 views.forgot = () => {
-  if (!EMAIL_RESET) { const st = db.settings;
+  if (!emailReset()) { const st = db.settings;
     app.innerHTML = `<div class="card auth stack"><h2>Forgot your password?</h2><p>Please contact the shop and we'll reset it for you. Tell us the <b>email</b> you signed up with.</p>
     <p>Facebook: ${fbA(esc(st.facebook) + ' ↗') || esc(st.facebook)}<br>Email: ${esc(st.email)}<br>Phone: ${esc(st.phone)}</p><a href="#login">Back to log in</a></div>`; return; }
   app.innerHTML = `<div class="card auth stack"><h2>Forgot your password?</h2><p>Enter the email you signed up with. We'll send you a link to choose a new password.</p>
@@ -268,30 +322,32 @@ views.reset = () => {
     finally { btn.disabled = false; }
   };
 };
-const fbPrompt = id => `<p><b>Last step:</b> send your file(s) to our Facebook page and include your order number <b>${esc(id)}</b>.</p>${fbUrl() ? `<p><a class="btn" href="${esc(fbUrl())}" target="_blank" rel="noopener noreferrer">Go to Facebook page ↗</a></p>` : '<p class="note">Facebook link not set yet. Contact the shop.</p>'}<p class="note">We start printing once your files arrive.</p>`;
+const fbPrompt = id => `<p><b>Last step:</b> send your file(s) to our Facebook page and include your order number <b>${esc(id)}</b>. You can also upload them from <a href="#dashboard">My account</a> → Add files.</p>${fbUrl() ? `<p><a class="btn" href="${esc(fbUrl())}" target="_blank" rel="noopener noreferrer">Go to Facebook page ↗</a></p>` : '<p class="note">Facebook link not set yet. Contact the shop.</p>'}<p class="note">We start printing once your files arrive.</p>`;
 views.order = sid => {
   const u = cur();
   if (!u) { toast('Log in to place an order', 'warn'); return location.hash = '#login'; }
   if (u.role === 'admin') { toast('Admins manage orders from the admin page', 'warn'); return location.hash = '#admin'; }
   const S = db.services.filter(s => s.active && vars(s).length);
   if (!S.length) { app.innerHTML = '<p class="empty">No services are available right now.</p>'; return; }
-  app.innerHTML = `<div class="wrap two"><form id="of" class="card stack" novalidate><h2>New order</h2>${closedNote()}<h3 class="stp" data-n="1">Add items to your order</h3>
+  app.innerHTML = `<div class="wrap two"><form id="of" class="card stack" novalidate><h2>New order</h2><div id="capn"></div>${closedNote()}<h3 class="stp" data-n="1">Add items to your order</h3>
   <label>Service<select name="sid">${S.map(s => `<option value="${s.id}" ${s.id == sid ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
   <label id="gl"><span id="gln">Type</span><select name="group"></select></label>
   <label id="sl"><span id="sln">Size</span><select name="sub"></select></label><label>Option<select name="opt"></select></label><div id="ch" class="stack"></div>
   <fieldset id="ao" class="stack" style="border:1px solid var(--line);border-radius:10px" hidden></fieldset>
   <div class="cols" id="qc"><label><span id="ql"></span><input type="number" name="qty" min="1" max="500" value="1"></label><label id="cl">Copies<input type="number" name="copies" min="1" max="500" value="1"></label></div>
   <div class="row"><button type="button" class="btn ghost" id="addI">+ Add to order</button><small id="cur"></small></div><ul class="errs err" id="errs1"></ul><ul class="flist cart" id="cart"></ul>
-  <h3 class="stp" data-n="2">Send your files</h3>
-  <div class="note stack"><p style="margin:0">Files are not uploaded on this website. After you place your order, send your file(s) to our Facebook page and include your order number.</p>${fbUrl() ? `<a class="btn sm" style="justify-self:start" href="${esc(fbUrl())}" target="_blank" rel="noopener noreferrer">Open our Facebook page ↗</a>` : ''}</div>
+  <h3 class="stp" data-n="2">Upload your files</h3>
+  <label>Choose file(s) <small class="hint">PDF keeps your layout exactly. Up to ${MAX_FILES} files, 25 MB each.</small><input type="file" name="up" multiple accept="${FILE_EXT.map(x => '.' + x).join(',')}"></label>
+  <ul class="errs err" id="uperr"></ul><ul class="flist" id="upl"></ul>
+  <details class="note" id="fbalt"><summary><b>Can't upload? Send your files on Facebook instead</b></summary><div class="stack" style="margin-top:10px"><p style="margin:0">After you place your order, send your file(s) to our Facebook page and include your order number.</p>${fbUrl() ? `<a class="btn sm" style="justify-self:start" href="${esc(fbUrl())}" target="_blank" rel="noopener noreferrer">Open our Facebook page ↗</a>` : ''}
   <label class="row"><input type="checkbox" name="fbsend" style="width:auto">I will send my file(s) to the Facebook page after placing this order</label>
-  <label>File name(s) you will send (optional)<input name="fnames" maxlength="200" placeholder="e.g. thesis-draft.pdf, cover.docx"></label>
+  <label>File name(s) you will send (optional)<input name="fnames" maxlength="200" placeholder="e.g. thesis-draft.pdf, cover.docx"></label></div></details>
   <h3 class="stp" data-n="3">Instructions</h3>
   <label>Special instructions<textarea name="notes" rows="3" maxlength="300" placeholder="Size details, cropping, stapling…"></textarea></label>
   <label>Your Facebook name (optional)<input name="fbname" maxlength="80" placeholder="So we can find you when your order is ready"></label>
   <h3 class="stp" data-n="4">Payment</h3><div class="opts" role="radiogroup" aria-label="Payment"><label><input type="radio" name="pay" value="gcash" checked>GCash</label><label><input type="radio" name="pay" value="cop">Cash on pickup</label></div>
-  <div id="gc" class="note">Send the total to GCash <b>${esc(db.settings.gcash)}</b>, then enter the reference number.<label>GCash reference no.<input name="ref" inputmode="numeric" maxlength="13" placeholder="10–13 digits"></label></div>
-  <p class="note">${FEE}</p><ul class="errs err" id="errs"></ul><button class="btn">Review order</button></form>
+  <div id="gc" class="note">Send the total to GCash <b>${esc(db.settings.gcash)}</b>, then enter the reference number.<label>GCash reference no.<input name="ref" inputmode="numeric" maxlength="13" placeholder="10–13 digits"></label><label>Screenshot of your GCash receipt (optional, helps us confirm faster)<input type="file" name="rcpt" accept="image/*"></label><ul class="flist" id="rcl"></ul></div>
+  <p class="note">${FEE}</p><ul class="errs err" id="errs"></ul><button class="btn" id="osub">Review order</button></form>
   <aside class="card sum"><h3>Order summary</h3><dl id="sm"></dl><div class="total"><span>Total</span><span id="tt"></span></div><small>Pickup only. ${esc(db.settings.address)}</small></aside></div>`;
   const f = $('#of'), read = () => { const fd = new FormData(f); return {...Object.fromEntries(fd), addons: fd.getAll('addons')}; }, cs = () => svcOf(f.sid.value);
   const fillO = () => { f.opt.innerHTML = vars(cs()).filter(v => (v.group || '') === f.group.value && (v.sub || '') === f.sub.value).map(v => `<option value="${esc(v.label)}">${esc(v.label)} – ${peso(v.price)}</option>`).join(''); };
@@ -316,27 +372,47 @@ views.order = sid => {
   const addItem = () => { const r = mkItem(); $('#errs1').innerHTML = (r.er || []).map(x => `<li>${esc(x)}</li>`).join(''); if (r.er) return;
     cart.push(r.it); f.qty.value = 1; if (cs().askCopies) f.copies.value = 1; f.querySelectorAll('[name=addons]').forEach(c => c.checked = false); upd(); toast('Item added. Add another or continue below.'); };
 
-  f.onchange = e => {
-    if (e.target.name === 'sid') fillS(); else if (e.target.name === 'group') fillSub(); else if (e.target.name === 'sub') fillO(); upd(); }; f.oninput = upd; f.onclick = e => { if (e.target.id === 'addI') addItem(); const b = e.target.closest('[data-rm]'); if (b) { cart.splice(+b.dataset.rm, 1); upd(); } }; fillS(); upd();
-  if (RO) { f.fbname.value = RO.fbname || ''; f.notes.value = RO.notes || '';
+  let ups = [], rcpt = null;
+  const showUps = () => { $('#upl').innerHTML = ups.map((x, i) => `<li><span>${esc(x.name)} <small>${kb(x.size)}</small></span><button type="button" class="btn ghost sm" data-ru="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></li>`).join('');
+    $('#rcl').innerHTML = rcpt ? `<li><span>${esc(rcpt.name)} <small>${kb(rcpt.size)}</small></span><button type="button" class="btn ghost sm" data-rr="1">Remove</button></li>` : ''; };
+  const pick = inp => { const er = [];
+    [...inp.files].forEach(x => { const m = inp.name === 'rcpt' ? checkFile(x, 'receipt') : checkFile(x, 'file') || (ups.length >= MAX_FILES ? `You can upload up to ${MAX_FILES} files per order.` : '') || (ups.some(y => y.name === x.name && y.size === x.size) ? `${x.name} is already added.` : '');
+      if (m) er.push(m); else if (inp.name === 'rcpt') rcpt = x; else ups.push(x); });
+    inp.value = ''; $('#uperr').innerHTML = er.map(x => `<li>${esc(x)}</li>`).join(''); showUps(); };
+  f.onchange = e => { if (e.target.type === 'file') return pick(e.target);
+    if (e.target.name === 'sid') fillS(); else if (e.target.name === 'group') fillSub(); else if (e.target.name === 'sub') fillO(); upd(); }; f.oninput = e => { if (e.target.type !== 'file') upd(); };
+  f.onclick = e => { if (e.target.id === 'addI') addItem(); const b = e.target.closest('[data-rm]'); if (b) { cart.splice(+b.dataset.rm, 1); upd(); }
+    const ru = e.target.closest('[data-ru]'); if (ru) { ups.splice(+ru.dataset.ru, 1); showUps(); } if (e.target.closest('[data-rr]')) { rcpt = null; showUps(); } };
+  fillS(); upd();
+  const applyCap = c => { const n = capNote(c); $('#capn').innerHTML = n; $('#osub').disabled = !!n; };
+  applyCap(localCap()); sb.rpc('order_capacity').then(r => { if (!r.error && r.data && f.isConnected) applyCap(r.data); });
+  f.fbname.value = u.fbName || ''; if (u.prefPay) f.querySelector(`[name=pay][value="${u.prefPay}"]`).checked = true; upd();
+  if (RO) { f.fbname.value = RO.fbname || u.fbName || ''; f.notes.value = RO.notes || '';
     f.querySelector('h2').insertAdjacentHTML('afterend', `<p class="note">Items from <b>${esc(RO.from)}</b> are in your order below.${RO.skipped.length ? ' Not available any more: ' + RO.skipped.map(esc).join(', ') + '.' : ''}${RO.priceChanged ? ' Prices have changed since then, so please check the total.' : ''} Review it, send your files, and choose how to pay.</p>`); }
   f.onsubmit = e => {
     e.preventDefault(); const d = read(), er = [], files = (d.fnames || '').split(',').map(x => x.trim()).filter(Boolean); let items = cart.slice();
     if (!items.length) { const r = mkItem(); if (r.er) er.push(...r.er); else items = [r.it]; }
-    if (items.some(it => svcOf(it.sid)?.needsFile !== false) && !d.fbsend) er.push('Tick the box to confirm you will send your files on our Facebook page.');
+    if (items.some(it => svcOf(it.sid)?.needsFile !== false) && !ups.length && !d.fbsend) { er.push('Upload your file(s), or open "Send your files on Facebook instead" and tick the box.'); $('#fbalt').open = true; }
     if (d.pay === 'gcash' && !/^\d{10,13}$/.test(d.ref.trim())) er.push('Enter the 10–13 digit GCash reference number.');
     $('#errs').innerHTML = er.map(x => `<li>${esc(x)}</li>`).join(''); if (er.length) return;
     const total = Math.round(items.reduce((a, it) => a + it.total, 0) * 100) / 100;
-    ask('Review your order', `<dl class="review">${items.map(it => `<dt>${esc(sName(it))}: ${esc(it.item)}${it.addons.length ? ' + ' + it.addons.map(esc).join(', ') : ''} · Qty ${+it.qty}${it.copies > 1 ? ' × ' + +it.copies + ' copies' : ''}</dt><dd>${peso(it.total)}</dd>`).join('')}<dt>Files</dt><dd class="wrap">Sent via Facebook${files.length ? ': ' + files.map(esc).join(', ') : ''}</dd><dt>Payment</dt><dd>${d.pay === 'gcash' ? 'GCash (ref ' + esc(d.ref) + ')' : 'Cash on pickup'}</dd><dt><b>Total</b></dt><dd><b>${peso(total)}</b></dd></dl><p class="note">You will get your order number after confirming. Then send your file(s) to our Facebook page and include that number. We start printing once we receive them. ${FEE}</p>`, 'Confirm order', async () => {
+    ask('Review your order', `<dl class="review">${items.map(it => `<dt>${esc(sName(it))}: ${esc(it.item)}${it.addons.length ? ' + ' + it.addons.map(esc).join(', ') : ''} · Qty ${+it.qty}${it.copies > 1 ? ' × ' + +it.copies + ' copies' : ''}</dt><dd>${peso(it.total)}</dd>`).join('')}<dt>Files</dt><dd class="wrap">${ups.length ? 'Upload: ' + ups.map(x => esc(x.name)).join(', ') : 'Sent via Facebook' + (files.length ? ': ' + files.map(esc).join(', ') : '')}</dd><dt>Payment</dt><dd>${d.pay === 'gcash' ? 'GCash (ref ' + esc(d.ref) + ')' + (rcpt ? ' + receipt' : '') : 'Cash on pickup'}</dd><dt><b>Total</b></dt><dd><b>${peso(total)}</b></dd></dl><p class="note">${ups.length ? 'Your files upload right after you confirm. Please keep this page open until it finishes.' : 'You will get your order number after confirming. Then send your file(s) to our Facebook page and include that number.'} We start printing once we have your files. ${FEE}</p>`, 'Confirm order', async () => {
       const r = await sb.rpc('place_order', {p_items: items.map(({sid, group, sub, opt, item, addons, qty, copies}) => ({sid, group, sub, opt, item, addons, qty, copies})), p_files: files, p_fbname: (d.fbname || '').trim(), p_notes: d.notes.trim(), p_pay: d.pay, p_ref: d.pay === 'gcash' ? d.ref.trim() : ''});
       if (r.error) { toast(r.error.message || 'Could not place the order.', 'bad'); return false; }
-      const id = r.data; await loadOrders(); toast('Order ' + id + ' placed'); goTo('#dashboard');
-      setTimeout(() => ask('Order ' + id + ' placed', fbPrompt(id)), 80);
+      const id = r.data, list = [...ups.map(file => ({file, kind: 'file'})), ...(rcpt && d.pay === 'gcash' ? [{file: rcpt, kind: 'receipt'}] : [])]; let fail = [];
+      if (list.length) { $('#dlgB').insertAdjacentHTML('beforeend', '<p class="note" id="upst" aria-live="polite"></p>');
+        fail = await uploadAll(id, list, (n, t, name) => { const el = $('#upst'); if (el) el.textContent = `Order ${id} placed. Uploading ${n} of ${t}: ${name}…`; }); }
+      if ((d.fbname || '').trim()) db.me.fbName = d.fbname.trim(); db.me.prefPay = d.pay;
+      await loadOrders(); toast('Order ' + id + ' placed'); goTo('#dashboard');
+      setTimeout(() => ask('Order ' + id + ' placed', fail.length ? `<p class="err">These didn't upload: ${fail.map(esc).join(', ')}.</p><p>In My account, press <b>Add files</b> next to order <b>${esc(id)}</b> to try again, or send them on our Facebook page with the order number.</p>${fbUrl() ? `<p>${fbA('Open Facebook page ↗', 'btn ghost sm')}</p>` : ''}` : ups.length ? `<p>We received your ${ups.length === 1 ? 'file' : ups.length + ' files'}. We'll start printing soon. You can follow the status in My account.</p>` : fbPrompt(id)), 80);
     });
   };
 };
 const normId = n => { const t = String(n || '').trim().toUpperCase(), m = t.match(/^(?:PQ)?[-\s]?(\d{4,})$/); return m ? 'PQ-' + m[1] : t; };
 let trackV = '', pendingReorder = null;
+const localCap = () => ({paused: db.settings.paused === true, message: db.settings.pauseMsg || '', remaining: null});
+const capNote = c => c?.paused ? `<p class="note warn-note"><b>We're not taking new online orders right now.</b> ${esc(c.message || 'Please check back later, or message us on Facebook.')}</p>` : c?.remaining === 0 ? `<p class="note warn-note"><b>We've reached today's limit for online orders.</b> Please order again tomorrow, or message us on Facebook.</p>` : '';
+const pauseNote = () => capNote(localCap());
 const closedNote = () => { const o = shopState(), shut = o && !o.open;
   return (shut ? `<p class="note"><b>${o.why ? "We're closed today: " + esc(o.why) + '.' : "We're closed right now."}</b> You can still place your order and we'll process it when we open. ${esc(o.text.replace(/^Closed[^·]*· o/, 'O'))}.</p>` : '') + (o?.why ? '' : closureNote()); };
 views.track = id => {
@@ -352,27 +428,50 @@ views.track = id => {
     const i = STATUS.indexOf(o.status);
     box.innerHTML = `<div class="card stack"><div class="row between"><h3 style="margin:0">${esc(o.id)}</h3>${badge(o.status)}</div>${o.status === 'Cancelled' ? '' : `<div><div class="track" aria-hidden="true">${STATUS.slice(0, 4).map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div><div class="tlabels"><span>Pending</span><span>Printing</span><span>Ready</span><span>Done</span></div></div>`}
 ${o.status === 'Ready for pickup' ? `<p class="ready"><b>Your order is ready for pickup.</b><br>${esc(db.settings.address)}<br>${esc(db.settings.hours)}${paid(o) ? '' : o.pay === 'cop' ? `<br>Please bring ${peso(o.total)}.` : ''}</p>` : ''}
-${o.status === 'Pending' && o.filesVia === 'facebook' ? `<p class="note">Have you sent your files? Message them to our Facebook page with order number <b>${esc(o.id)}</b>. ${fbA('Open Facebook page ↗')}</p>` : ''}
+${o.status === 'Pending' && o.filesVia === 'facebook' ? `<p class="note">Haven't sent your files yet? Log in and use <b>Add files</b> in My account, or message them to our Facebook page with order number <b>${esc(o.id)}</b>. ${fbA('Open Facebook page ↗')}</p>` : ''}
 ${etaNote(o)}${itemsOf(o).map(it => `<p style="margin:0">${itemLine(it)}</p>`).join('')}<p style="margin:0"><b>Total ${peso(o.total)}</b> · ${badge(o.payStatus)}</p><small>Placed ${fmt(o.date)}${o.updated ? ' · Last update ' + fmt(o.updated) : ''}</small></div>`; };
   $('#tf').onsubmit = e => { e.preventDefault(); trackV = e.target.v.value.trim(); const n = normId(e.target.n.value);
     if ((trackV && !kindOf(trackV)) || (!trackV && !cur())) { $('#terr').innerHTML = '<li>Enter the full mobile number (09XXXXXXXXX) or the email used on the order.</li>'; return; } $('#terr').innerHTML = ''; if (location.hash === '#track/' + n) show(n); else location.hash = '#track/' + n; };
   if (q) show(q);
 };
+/* Privacy notice (Data Privacy Act of 2012, RA 10173) and Terms. Plain-language starting points: the owner should review them. */
+const LEGAL_DATE = '30 November 2026';
+const legal = (title, body) => { app.innerHTML = `<div class="wrap sec legal"><h2>${title}</h2><p class="hint">Last updated ${LEGAL_DATE}</p>${body}</div>`; };
+views.privacy = () => { const s = db.settings, shop = esc(s.name || 'Printique');
+  legal('Privacy Notice', `<p>${shop} respects your privacy and follows the Data Privacy Act of 2012 (Republic Act No. 10173). This notice explains what we collect, why, and your rights.</p>
+<h3>What we collect</h3><ul><li>Your name, email address and (if you give it) mobile number, when you create an account.</li><li>Your Facebook name (optional), so we can find you on Messenger.</li><li>Your orders: items, instructions, totals and status.</li><li>Files you upload for printing.</li><li>For GCash payments: the reference number and, if you attach it, a screenshot of the receipt.</li></ul>
+<h3>Why we use it</h3><ul><li>To print and prepare your order, tell you when it's ready, and confirm your payment.</li><li>To answer your questions and handle cancellations or refunds.</li><li>To keep our sales records.</li></ul><p>We don't sell your information or use it for advertising.</p>
+<h3>Who can see it</h3><p>Only the shop staff. Your data is stored with our database and file storage provider (Supabase), and order emails are sent through our email provider. They handle it only so the website can work.</p>
+<h3>How long we keep it</h3><ul><li><b>Print files:</b> deleted automatically 14 days after your order is completed or cancelled.</li><li><b>Orders and GCash receipts:</b> kept for our business records.</li><li><b>Your account:</b> until you ask us to delete it.</li></ul>
+<h3>Your rights</h3><p>You can ask to see, correct or delete your information, or object to how we use it. Contact us at ${esc(s.email) || 'our email'}${s.phone ? ' or ' + esc(s.phone) : ''}${s.facebook ? ', or message ' + esc(s.facebook) + ' on Facebook' : ''}. If you're not satisfied, you can file a complaint with the National Privacy Commission (privacy.gov.ph).</p>
+<h3>Keeping it safe</h3><p>Uploaded files and receipts are private: only you and the shop can open them. Passwords are handled by our login provider and are never visible to us.</p>
+<p><a href="#terms">Read our Terms</a></p>`); };
+views.terms = () => { const s = db.settings, shop = esc(s.name || 'Printique');
+  legal('Terms of Service', `<p>By placing an order with ${shop}, you agree to these terms.</p>
+<h3>Orders and prices</h3><p>Prices are shown on our website. Your total is shown before you confirm and is checked by our system. Estimated pickup dates are estimates, not guarantees.</p>
+<h3>Your files</h3><ul><li>We print your files as you send them. Please check spelling, layout, size and colors before ordering.</li><li>${esc(FEE)} ${esc(s.editFee || '')}</li><li>You must have the right to print what you send. We may refuse files that are illegal, offensive or copied without permission.</li></ul>
+<h3>Payment</h3><p>Pay by GCash or cash on pickup. GCash orders are started once we confirm the payment in our GCash account. A wrong or reused reference number may delay or cancel the order.</p>
+<h3>Cancellations</h3><p>You can cancel online while your order is still <b>Pending</b>. Once printing starts, message us on Facebook. We may cancel orders with no files or payment after a few days.</p>
+<h3>Refunds</h3><ul><li>If an order is cancelled before printing, a GCash payment is refunded to the number it came from.</li><li>If we make a printing mistake, we'll reprint it or refund you.</li><li>Mistakes that were in your file, or changes after printing, are not refunded.</li></ul>
+<h3>Pickup</h3><p>Orders are pickup only, at ${esc(s.address) || 'our shop'} (${esc(s.hours) || 'during opening hours'}). Please collect your order soon after we tell you it's ready. If an order is left for a long time, we'll contact you; unpaid orders that are not claimed may be cancelled.</p>
+<h3>Changes</h3><p>We may update these terms. The version on this page applies to new orders.</p>
+<p><a href="#privacy">Read our Privacy Notice</a></p>`); };
 views.faq = () => {
   const act = db.services.filter(x => x.active), st = db.settings, Q = [
     ['Which file types can I send?', `<p>We accept ${FILE_EXT.map(e => e.toUpperCase()).join(', ')}. PDF is the safest choice because the layout stays exactly as you made it.</p>`],
-    ['How do I send my files?', `<p>Files are not uploaded on this website. Place your order, then send your file(s) to our Facebook page and include your order number. ${fbA('Open our Facebook page ↗')}</p>`],
-    ['How long does an order take?', `<p>These are our usual times. We start once your files arrive on Facebook. Each order shows an estimated pickup date based on them.</p><ul>${act.map(x => `<li>${esc(x.name)}: ${esc(x.eta)}</li>`).join('')}</ul>`],
+    ['How do I send my files?', `<p>Upload them on the order form (up to ${MAX_FILES} files, 25 MB each). Forgot one? Open My account and press <b>Add files</b> while the order is still Pending. You can also send them to our Facebook page with your order number. ${fbA('Open our Facebook page ↗')}</p><p>We delete uploaded print files 14 days after your order is completed.</p>`],
+    ['How long does an order take?', `<p>These are our usual times. We start once we have your files. Each order shows an estimated pickup date based on them.</p><ul>${act.map(x => `<li>${esc(x.name)}: ${esc(x.eta)}</li>`).join('')}</ul>`],
     ['Is there a fee for editing my file?', `<p>${esc(FEE)} ${esc(st.editFee || '')}</p>`],
     ['Can I order different things at once?', '<p>Yes. On the order page, add each item to your order, for example documents and stickers, then place one order for all of them.</p>'],
-    ['How do I pay?', `<p>Send the total by GCash to ${esc(st.gcash)} and enter the reference number, or choose cash on pickup.</p>`],
+    ['How do I pay?', `<p>Send the total by GCash to ${esc(st.gcash)}, enter the reference number, and attach a screenshot of the receipt if you can, or choose cash on pickup. We start GCash orders once the payment is confirmed.</p>`],
     ['Where and when do I pick up?', `<p>${esc(st.address)}<br>${esc(st.hours)}. Pickup only.</p>`],
     ['Can I cancel my order?', '<p>Yes, while your order is still <b>Pending</b>. Log in, go to My account, and press Cancel next to the order. Once we start printing, it can no longer be cancelled online, so please message us on Facebook.</p>'],
-    ['How do I check my order?', '<p>Use <a href="#track">Track order</a> and enter your order number with your full mobile number or the email used on the order. No account needed. We will also message you on Facebook when it is ready.</p>']];
+    ['How do I check my order?', '<p>Use <a href="#track">Track order</a> and enter your order number with your full mobile number or the email used on the order. No account needed. We will also email you, and message you on Facebook, when it is ready.</p>'],
+    ['What do you do with my information?', '<p>We only use it to process your orders. Read our <a href="#privacy">Privacy Notice</a> and <a href="#terms">Terms</a>.</p>']];
   app.innerHTML = `<div class="wrap sec"><h2>Frequently asked questions</h2><div class="faq-list">${Q.map(([q, a]) => `<details class="card faq"><summary>${q}</summary><div class="ans">${a}</div></details>`).join('')}</div></div>`;
 };
-const ordersTable = (list, admin) => list.length ? `<div class="scroll"><table><thead><tr><th>Order</th><th>Date &amp; time</th>${admin ? '<th>Customer</th>' : ''}<th>Service</th><th>Total</th><th>Payment</th><th>Status</th><th>Est. pickup</th><th></th></tr></thead><tbody>${list.slice().reverse().map(o => `<tr><td>${esc(o.id)}</td><td class="w">${fmt(o.date)}</td>${admin ? `<td class="w">${esc(custName(o))}</td>` : ''}<td class="w">${esc(svcNames(o))}</td><td>${peso(o.total)}</td><td>${badge(o.payStatus)}</td>
-<td>${admin ? `<select data-status="${esc(o.id)}" aria-label="Status">${STATUS.map(s => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}</select>${o.cancelledBy === 'customer' ? '<br><small class="err">Cancelled by customer</small>' : ''}${needsRefund(o) ? `<br><span class="badge b-warn">${paid(o) ? 'Refund needed' : 'Check GCash payment'}</span>` : o.refunded ? '<br><span class="badge b-ok">Refunded</span>' : ''}` : badge(o.status)}</td><td class="w">${esc(pickupText(o)) || '–'}</td><td class="row"><button class="btn ghost sm" data-act="order" data-id="${esc(o.id)}">Details</button>${!admin ? `<button class="btn ghost sm" data-act="reorder" data-id="${esc(o.id)}">Order again</button>` : ''}${!admin && o.status === 'Pending' ? `<button class="btn ghost sm" data-act="cancelOrder" data-id="${esc(o.id)}">Cancel</button>` : ''}${admin && o.status === 'Ready for pickup' ? `<button class="btn sm" data-act="notify" data-id="${esc(o.id)}">${o.notified ? 'Notify again' : 'Notify'}</button>` : ''}${admin && needsRefund(o) ? `<button class="btn sm" data-act="refund" data-id="${esc(o.id)}">Mark refunded</button>` : ''}${admin ? `<button class="btn ghost sm" data-act="delOrder" data-id="${esc(o.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No orders yet.</p>';
+const ordersTable = (list, admin) => list.length ? `<div class="scroll"><table><thead><tr><th>Order</th><th>Date &amp; time</th>${admin ? '<th>Customer</th>' : ''}<th>Service</th><th>Total</th><th>Payment</th><th>Status</th><th>Est. pickup</th><th></th></tr></thead><tbody>${list.slice().reverse().map(o => `<tr><td>${esc(o.id)}</td><td class="w">${fmt(o.date)}</td>${admin ? `<td class="w">${esc(custName(o))}</td>` : ''}<td class="w">${esc(svcNames(o))}${o.uploads.length ? `<br><small>${upFiles(o).length ? upFiles(o).length + ' file' + (upFiles(o).length > 1 ? 's' : '') : ''}${upFiles(o).length && upReceipts(o).length ? ' + ' : ''}${upReceipts(o).length ? 'receipt' : ''}</small>` : ''}</td><td>${peso(o.total)}</td><td>${badge(o.payStatus)}</td>
+<td>${admin ? `<select data-status="${esc(o.id)}" aria-label="Status">${STATUS.map(s => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}</select>${o.cancelledBy === 'customer' ? '<br><small class="err">Cancelled by customer</small>' : ''}${needsRefund(o) ? `<br><span class="badge b-warn">${paid(o) ? 'Refund needed' : 'Check GCash payment'}</span>` : o.refunded ? '<br><span class="badge b-ok">Refunded</span>' : ''}` : badge(o.status)}</td><td class="w">${esc(pickupText(o)) || '–'}</td><td class="row"><button class="btn ghost sm" data-act="order" data-id="${esc(o.id)}">Details</button>${!admin ? `<button class="btn ghost sm" data-act="reorder" data-id="${esc(o.id)}">Order again</button>` : ''}${!admin && o.status === 'Pending' ? `<button class="btn sm" data-act="addFiles" data-id="${esc(o.id)}">Add files</button><button class="btn ghost sm" data-act="cancelOrder" data-id="${esc(o.id)}">Cancel</button>` : ''}${admin && o.status === 'Ready for pickup' ? `<button class="btn sm" data-act="notify" data-id="${esc(o.id)}">${o.notified ? 'Notify again' : 'Notify'}</button>` : ''}${admin && needsRefund(o) ? `<button class="btn sm" data-act="refund" data-id="${esc(o.id)}">Mark refunded</button>` : ''}${admin ? `<button class="btn ghost sm" data-act="delOrder" data-id="${esc(o.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No orders yet.</p>';
 views.dashboard = () => {
   const u = cur(); if (!u || u.role === 'admin') { location.hash = u ? '#admin' : '#login'; return; }
   const mine = db.orders.filter(o => o.uid === u.id);
@@ -384,6 +483,7 @@ views.dashboard = () => {
   bindProfile(u, views.dashboard);
 };
 const profileForm = u => `<form id="pf" class="card stack" novalidate style="max-width:520px"><label>Full name<input name="name" value="${esc(u.name)}"></label><label>Email (cannot be changed here)<input value="${esc(u.email)}" readonly aria-readonly="true"></label><label>Mobile number<input name="phone" value="${esc(u.phone)}" placeholder="09XXXXXXXXX"></label>
+${u.role === 'admin' ? '' : `<label>Facebook name (filled in on new orders)<input name="fbname" maxlength="80" value="${esc(u.fbName)}"></label><label>Usual payment method<select name="ppay"><option value="">Ask me each time</option><option value="gcash" ${u.prefPay === 'gcash' ? 'selected' : ''}>GCash</option><option value="cop" ${u.prefPay === 'cop' ? 'selected' : ''}>Cash on pickup</option></select></label>`}
 <fieldset class="stack"><legend>Change password (optional)</legend>${pwField('Current password (needed to change your password)', 'cur', 'current-password')}${pwField('New password', 'pw', 'new-password')}${pwField('Confirm new password', 'pw2', 'new-password')}</fieldset>
 <ul class="errs err" id="errs"></ul><button class="btn">Save changes</button></form>`;
 const bindProfile = (u, again) => $('#pf').onsubmit = e => {
@@ -400,33 +500,54 @@ const bindProfile = (u, again) => $('#pf').onsubmit = e => {
       if (dbErr(await sb.auth.updateUser({password: f.pw}))) return false;
     }
     if (dbErr(await sb.from('profiles').update({name: f.name.trim(), phone: nphone(ph)}).eq('id', u.id))) return false;
-    Object.assign(u, {name: f.name.trim(), phone: nphone(ph)}); nav(); toast('Account updated'); again(); });
+    Object.assign(u, {name: f.name.trim(), phone: nphone(ph)});
+    if (u.role !== 'admin' && ((f.fbname || '').trim() !== u.fbName || (f.ppay || '') !== u.prefPay)) {
+      if (dbErr(await sb.rpc('save_preferences', {p_fb_name: (f.fbname || '').trim(), p_pay: f.ppay || null}))) return false;
+      Object.assign(u, {fbName: (f.fbname || '').trim(), prefPay: f.ppay || ''}); }
+    nav(); toast('Account updated'); again(); });
 };
 const bars = m => { const mx = Math.max(1, ...Object.values(m)); return `<div class="bars">${Object.entries(m).map(([k, v]) => `<div><span>${esc(k)}</span><i style="--w:${v / mx * 100}%"></i><b>${peso(v)}</b></div>`).join('') || '<p class="empty">No paid orders yet.</p>'}</div>`; };
 const adminTabs = {
   account: () => `<h3>My account</h3>${profileForm(cur())}`,
   overview: () => { const O = filtered(), rev = O.filter(counts).reduce((a, o) => a + o.total, 0),
     sel = (k, label, list) => `<label>${label}<select data-f="${k}"><option value="">All</option>${list.map(([v, t]) => `<option value="${esc(v)}" ${String(F[k]) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
-    return `<div class="row between"><h3>Overview</h3><div class="row"><button type="button" class="btn sm" data-act="walkin">Add walk-in order</button><button type="button" class="btn ghost sm" data-act="refresh">Refresh</button><time id="clock" class="clock">${nowStr()}</time></div></div>
+    return `<div class="row between"><h3>Overview</h3><div class="row"><button type="button" class="btn sm" data-act="walkin">Add walk-in order</button><button type="button" class="btn ${db.settings.paused === true ? '' : 'ghost '}sm" data-act="togglePause">${db.settings.paused === true ? 'Resume online orders' : 'Pause online orders'}</button><button type="button" class="btn ghost sm" data-act="printSlips">Print slips</button><button type="button" class="btn ghost sm" data-act="refresh">Refresh</button><time id="clock" class="clock">${nowStr()}</time></div></div>
+${db.settings.paused === true ? '<p class="note warn-note"><b>Online orders are paused.</b> Customers can browse but not order. Walk-in orders still work.</p>' : ''}
 <div class="stats"><div class="card stat"><b>${peso(rev)}</b><span>Verified sales</span></div><div class="card stat"><b>${O.length}</b><span>Orders shown</span></div><div class="card stat"><b>${O.filter(o => o.payStatus === 'Awaiting verification').length}</b><span>Payments to verify</span></div><div class="card stat"><b>${db.users.filter(u => u.role === 'customer').length}</b><span>Customers</span></div><div class="card stat"><b>${db.orders.filter(needsRefund).length}</b><span>Refunds to check</span></div></div>
-<div class="card filters">${sel('status', 'Status', STATUS.map(x => [x, x]))}${sel('pay', 'Payment', ['Awaiting verification', 'Verified', 'Rejected', 'Pay at pickup', 'Paid', 'Cancelled'].map(x => [x, x]))}${sel('sid', 'Service', db.services.map(x => [x.id, x.name]))}
+${followUps()}<div class="card filters">${sel('status', 'Status', STATUS.map(x => [x, x]))}${sel('pay', 'Payment', ['Awaiting verification', 'Verified', 'Rejected', 'Pay at pickup', 'Paid', 'Cancelled'].map(x => [x, x]))}${sel('sid', 'Service', db.services.map(x => [x.id, x.name]))}
 <label>Period<select data-f="per">${[['all', 'All time'], ['today', 'Today'], ['7d', 'Last 7 days'], ['month', 'This month']].map(([v, t]) => `<option value="${v}" ${F.per === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
 <label>From (date &amp; time)<input type="datetime-local" data-f="from" value="${F.from}"></label><label>To (date &amp; time)<input type="datetime-local" data-f="to" value="${F.to}"></label><button type="button" class="btn ghost sm" data-act="resetF">Reset filters</button></div>
 <h3>Orders (${O.length} of ${db.orders.length})</h3><div class="card">${ordersTable(O.slice(-20), 1)}</div>`; },
   services: () => `<div class="row between"><h3>Services</h3><button class="btn sm" data-act="svcForm">Add service</button></div><div class="card scroll"><table><thead><tr><th>Name</th><th>Options</th><th>Starting price</th><th>Ready in</th><th>Visible</th><th></th></tr></thead><tbody>${db.services.map(s => `<tr><td>${esc(s.name)}</td><td>${vars(s).length}</td><td>${peso(minP(s))} / ${esc(unitOf(s))}</td><td>${esc(s.eta)}</td><td>${s.active ? 'Yes' : 'Hidden'}</td><td class="row"><button class="btn ghost sm" data-act="svcForm" data-id="${s.id}">Edit</button><button class="btn ghost sm" data-act="svcDel" data-id="${s.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>`,
   orders: () => `<div class="row between"><h3>Orders</h3><div class="row"><button class="btn sm" data-act="walkin">Add walk-in order</button>${db.orders.length ? '<button class="btn ghost sm" data-act="clearOrders">Delete all orders</button>' : ''}</div></div><div class="card">${ordersTable(db.orders, 1)}</div>`,
   customers: () => `<h3>Customers</h3><div class="card scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Mobile</th><th>Orders</th><th>Spent</th></tr></thead><tbody>${db.users.filter(u => u.role === 'customer').map(u => { const o = db.orders.filter(x => x.uid === u.id); return `<tr><td>${esc(u.name)}</td><td>${esc(u.email) || '–'}</td><td>${esc(u.phone) || '–'}</td><td>${o.length}</td><td>${peso(o.filter(counts).reduce((a, x) => a + x.total, 0))}</td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">No customers yet.</td></tr>'}</tbody></table></div>`,
-  payments: () => { const P = db.orders; return `<h3>Payments</h3><div class="card scroll"><table><thead><tr><th>Order</th><th>Method</th><th>Reference</th><th>Amount</th><th>Status</th><th></th></tr></thead><tbody>${P.map(o => `<tr><td>${esc(o.id)}</td><td>${o.pay === 'gcash' ? 'GCash' : 'Cash on pickup'}</td><td>${esc(o.ref) || '–'}</td><td>${peso(o.total)}</td><td>${badge(o.payStatus)}</td><td class="row">${o.payStatus === 'Awaiting verification' ? `<button class="btn sm" data-act="verify" data-id="${esc(o.id)}">Verify</button><button class="btn ghost sm" data-act="reject" data-id="${esc(o.id)}">Reject</button>` : o.pay === 'cop' && o.payStatus === 'Pay at pickup' ? `<button class="btn sm" data-act="cash" data-id="${esc(o.id)}">Mark paid</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`; },
+  payments: () => { const P = db.orders; return `<h3>Payments</h3><div class="card scroll"><table><thead><tr><th>Order</th><th>Method</th><th>Reference</th><th>Amount</th><th>Status</th><th></th></tr></thead><tbody>${P.map(o => `<tr><td>${esc(o.id)}</td><td>${o.pay === 'gcash' ? 'GCash' : 'Cash on pickup'}</td><td>${esc(o.ref) || '–'}</td><td>${peso(o.total)}</td><td>${badge(o.payStatus)}</td><td class="row">${o.payStatus === 'Awaiting verification' ? `<button class="btn sm" data-act="verify" data-id="${esc(o.id)}">Verify</button><button class="btn ghost sm" data-act="reject" data-id="${esc(o.id)}">Reject</button>` : o.pay === 'cop' && o.payStatus === 'Pay at pickup' ? `<button class="btn sm" data-act="cash" data-id="${esc(o.id)}">Mark paid</button>` : ''}${upReceipts(o).length ? `<button class="btn ghost sm" data-act="receipt" data-id="${esc(o.id)}">View receipt</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`; },
   reports: () => { const by = {}, pm = {}, ch = {}; db.orders.filter(counts).forEach(o => { itemsOf(o).forEach(it => { const n = sName(it); by[n] = (by[n] || 0) + it.total; }); const p = o.pay === 'gcash' ? 'GCash' : 'Cash'; pm[p] = (pm[p] || 0) + o.total; const c = isWalkin(o) ? 'Walk-in' : 'Online'; ch[c] = (ch[c] || 0) + o.total; });
     return `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"><div class="card"><h3>Sales by service</h3>${bars(by)}</div><div class="card"><h3>Sales by payment method</h3>${bars(pm)}</div><div class="card"><h3>Sales by channel</h3>${bars(ch)}</div></div>`; },
-  settings: () => { const s = db.settings; return `<h3>Business information</h3><form id="sf" class="card stack" style="max-width:520px">${[['name', 'Shop name'], ['address', 'Address'], ['phone', 'Phone'], ['hours', 'Opening hours (format: Mon–Sat, 8:00 AM – 6:00 PM)'], ['gcash', 'GCash number'], ['email', 'Email'], ['facebook', 'Facebook page name'], ['fbUrl', 'Facebook page link (customers send files here)'], ['editFee', 'File editing fee (shown in FAQ)']].map(([k, l]) => `<label>${l}<input name="${k}" value="${esc(s[k])}" required></label>`).join('')}<button class="btn">Save settings</button></form>${closedPanel()}`; }
+  settings: () => { const s = db.settings; return `<h3>Business information</h3><form id="sf" class="card stack" style="max-width:520px">${[['name', 'Shop name'], ['address', 'Address'], ['phone', 'Phone'], ['hours', 'Opening hours (format: Mon–Sat, 8:00 AM – 6:00 PM)'], ['gcash', 'GCash number'], ['email', 'Email'], ['facebook', 'Facebook page name'], ['fbUrl', 'Facebook page link (customers send files here)'], ['editFee', 'File editing fee (shown in FAQ)']].map(([k, l]) => `<label>${l}<input name="${k}" value="${esc(s[k])}" required></label>`).join('')}<button class="btn">Save settings</button></form>${ordersPanel()}${closedPanel()}`; }
 };
+const followUps = () => { const U = unclaimedList(), S = staleList(), ready = o => { const n = daysText(readySince(o)); return n === 'today' ? 'Ready today' : 'Ready for ' + n; };
+  return (U.length ? `<div class="card fu"><div class="row between"><h3>Unclaimed orders (${U.length})</h3><small>Ready for pickup ${setN('unclaimedDays', 3)}+ days. Follow up or clear the shelf.</small></div><div class="scroll"><table><tbody>${U.map(o => `<tr><td>${esc(o.id)}</td><td class="w">${esc(custName(o))}</td><td>${peso(o.total)}<br>${badge(o.payStatus)}</td><td class="w">${esc(ready(o))}${o.notified ? '<br><small>Notified ' + esc(fmt(o.notified)) + '</small>' : ''}${o.emailed ? '<br><small>Emailed ' + esc(fmt(o.emailed)) + '</small>' : ''}</td><td class="row"><button class="btn sm" data-act="notify" data-id="${esc(o.id)}">Notify again</button><button class="btn ghost sm" data-act="complete" data-id="${esc(o.id)}">Mark claimed</button><button class="btn ghost sm" data-act="order" data-id="${esc(o.id)}">Details</button></td></tr>`).join('')}</tbody></table></div></div>` : '')
+  + (S.length ? `<div class="card fu"><div class="row between"><h3>Stale orders (${S.length})</h3><div class="row"><small>Pending ${setN('staleDays', 5)}+ days with no files uploaded and no payment.</small><button class="btn ghost sm" data-act="staleAll">Cancel all ${S.length}</button></div></div><div class="scroll"><table><tbody>${S.map(o => `<tr><td>${esc(o.id)}</td><td class="w">${esc(custName(o))}${o.fbname ? '<br><small>FB: ' + esc(o.fbname) + '</small>' : ''}</td><td>${peso(o.total)}<br>${badge(o.payStatus)}</td><td class="w">Placed ${esc(daysText(o.date))} ago</td><td class="row"><button class="btn ghost sm" data-act="order" data-id="${esc(o.id)}">Details</button><button class="btn ghost sm" data-act="staleCancel" data-id="${esc(o.id)}">Cancel</button></td></tr>`).join('')}</tbody></table></div></div>` : ''); };
+const ordersPanel = () => { const s = db.settings;
+  return `<h3 style="margin-top:32px">Online orders</h3><form id="opf" class="card stack" style="max-width:520px" novalidate>
+<label class="row"><input type="checkbox" name="accept" style="width:auto" ${s.paused === true ? '' : 'checked'}><span>Accept new online orders<br><small class="hint">Untick when you're swamped. Walk-in orders still work.</small></span></label>
+<label>Message shown while paused (optional)<input name="pauseMsg" maxlength="160" value="${esc(s.pauseMsg)}" placeholder="e.g. Back on Monday! Message us on Facebook for rush jobs."></label>
+<label>Max online orders per day (blank = no limit)<input name="dailyCap" type="number" min="1" max="999" step="1" value="${esc(s.dailyCap)}"></label>
+<div class="cols"><label>Flag as unclaimed after (days ready)<input name="unclaimedDays" type="number" min="1" max="60" value="${setN('unclaimedDays', 3)}"></label><label>Flag as stale after (days pending)<input name="staleDays" type="number" min="1" max="60" value="${setN('staleDays', 5)}"></label></div>
+<label class="row"><input type="checkbox" name="emailReset" style="width:auto" ${s.emailReset === true ? 'checked' : ''}><span>Customers can reset their own password by email<br><small class="hint">Turn on only after email (SMTP) and the redirect URL are set up in Supabase (see supabase/README.md).</small></span></label>
+<button class="btn">Save</button></form>`; };
+const saveSettings = async v => { const data = {...db.settings, ...v}; if (dbErr(await sb.from('settings').upsert({id: 1, data}))) return false; db.settings = data; nav(); return true; };
+const bindOrdersPanel = () => { const opf = $('#opf'); if (!opf) return; opf.onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(opf)), cap = f.dailyCap.trim(), n = (x, d) => Math.min(60, Math.max(1, parseInt(x, 10) || d));
+  if (cap && !(/^\d+$/.test(cap) && +cap >= 1)) return toast('The daily limit must be a whole number, or blank for no limit', 'bad');
+  const v = {paused: !f.accept, pauseMsg: f.pauseMsg.trim(), dailyCap: cap, unclaimedDays: n(f.unclaimedDays, 3), staleDays: n(f.staleDays, 5), emailReset: !!f.emailReset};
+  sure('Save online order settings?', v.paused ? 'New online orders will be <b>paused</b>.' : 'Online orders stay open' + (cap ? `, up to <b>${+cap}</b> per day` : '') + '.', 'Save', async () => { if (!await saveSettings(v)) return false; toast('Saved'); views.admin(); }); }; };
 views.admin = t => {
   const u = cur(); if (!u || u.role !== 'admin') { toast('Admin access only', 'warn'); return location.hash = '#login'; }
   if (t && adminTabs[t]) tab = t;
   app.innerHTML = `<div class="wrap sec adm"><aside><h2>Admin</h2><div class="tabs" role="tablist">${[...Object.keys(adminTabs).filter(k => k !== 'account'), 'account'].map(k => `<button role="tab" aria-selected="${k === tab}" data-act="tab" data-id="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div></aside><section class="adm-main">${adminTabs[tab]()}</section></div>`;
   if ($('#pf')) bindProfile(u, () => views.admin());
-  bindClosed();
+  bindClosed(); bindOrdersPanel();
   const sf = $('#sf'); if (sf) sf.onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(sf)); if (Object.values(f).some(v => !v.trim())) return toast('Fill in every field', 'bad'); if (!/^https?:\/\/\S+$/i.test(f.fbUrl.trim())) return toast('Facebook link must start with https://', 'bad'); sure('Save settings?', 'Update your business information?', 'Save', async () => { if (dbErr(await sb.from('settings').upsert({id: 1, data: {...db.settings, ...f}}))) return false; db.settings = {...db.settings, ...f}; nav(); toast('Settings saved'); }); };
 };
 
@@ -543,17 +664,54 @@ const acts = {
       return sure(id ? 'Save changes?' : 'Add this service?', `${id ? 'Update' : 'Add'} <b>${esc(v.name)}</b> with ${variants.length} option(s)?`, 'Save service', async () => { const row = fromService(v), r = id ? await sb.from('services').update(row).eq('id', id).select('id') : await sb.from('services').insert(row).select('id'); if (dbErr(r)) return; if (!r.data?.length) { toast('Could not save the service.', 'bad'); return; } await loadServices(); toast('Service saved'); views.admin(); }); }); },
   svcDel: id => ask('Delete service?', `<p>${esc(svcOf(id).name)} will be removed from the catalog. Past orders keep their totals.</p>`, 'Delete', async () => { const r = await sb.from('services').delete().eq('id', id).select('id'); if (dbErr(r)) return; await loadServices(); toast('Service deleted'); views.admin(); }),
   order: id => { const o = db.orders.find(x => x.id === id), i = STATUS.indexOf(o.status), adm = cur()?.role === 'admin';
-    ask('Order ' + o.id, `<div class="track" aria-hidden="true">${STATUS.slice(0, 4).map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div><p>${badge(o.status)} ${badge(o.payStatus)}${o.notified ? ' <span class="badge">Notified</span>' : ''}<br><small>Placed ${fmt(o.date)}${o.updated ? ' · Last update ' + fmt(o.updated) : ''}</small></p>${etaNote(o)}${itemsOf(o).map(it => `<p>${itemLine(it)}</p>`).join('')}${o.cancelledBy === 'customer' ? `<p class="note">Cancelled by customer${o.cancelReason ? ': ' + esc(o.cancelReason) : ''}</p>` : ''}${adm && needsRefund(o) ? `<p class="note">${paid(o) ? 'Payment was received: refund needed.' : 'GCash payment not verified yet: check your GCash for this reference, then Reject it or mark it refunded.'}</p>` : ''}${o.refunded ? `<p class="note">Refunded ${fmt(o.refunded)}</p>` : ''}<p><b>Order total: ${peso(o.total)}</b></p>${isWalkin(o) ? '' : `<p>Files: ${o.files.length ? o.files.map(esc).join(', ') : 'none listed'}</p>`}${o.filesVia === 'facebook' ? `<p class="note">Files are sent via our Facebook page. Include order number <b>${esc(o.id)}</b>.${fbUrl() ? ` ${fbA('Open Facebook page ↗')}` : ''}</p>` : ''}${o.fbname ? `<p>${isWalkin(o) ? 'Customer' : 'Facebook name'}: ${esc(o.fbname)}</p>` : ''}${o.notes ? `<p>Notes: ${esc(o.notes)}</p>` : ''}${isWalkin(o) ? `<p class="note"><b>Walk-in order</b> taken at the counter. ${o.pay === 'gcash' ? 'Paid by GCash' + (o.ref ? ', ref ' + esc(o.ref) : '') : 'Cash'}.</p>` : `<p class="note">${o.pay === 'gcash' ? `GCash ref ${esc(o.ref)} → ${esc(db.settings.gcash)}` : 'Pay at the counter when you pick up.'}<br>Pickup: ${esc(db.settings.address)}, ${esc(db.settings.hours)}.</p>`}${!adm && o.uid === cur()?.id && o.status === 'Pending' ? `<p><button type="button" class="btn danger sm" data-act="cancelOrder" data-id="${esc(o.id)}">Cancel this order</button></p>` : ''}${!adm && o.uid === cur()?.id ? `<p><button type="button" class="btn sm" data-act="reorder" data-id="${esc(o.id)}">Order again</button></p>` : ''}${adm && o.status === 'Ready for pickup' ? `<p><button type="button" class="btn sm" data-act="notify" data-id="${esc(o.id)}">${o.notified ? 'Notify again' : 'Notify customer'}</button></p>` : ''}`); },
+    ask('Order ' + o.id, `<div class="track" aria-hidden="true">${STATUS.slice(0, 4).map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div><p>${badge(o.status)} ${badge(o.payStatus)}${o.notified ? ' <span class="badge">Notified</span>' : ''}${o.emailed ? ' <span class="badge">Emailed</span>' : ''}<br><small>Placed ${fmt(o.date)}${o.updated ? ' · Last update ' + fmt(o.updated) : ''}</small></p>${etaNote(o)}${itemsOf(o).map(it => `<p>${itemLine(it)}</p>`).join('')}${o.cancelledBy === 'customer' ? `<p class="note">Cancelled by customer${o.cancelReason ? ': ' + esc(o.cancelReason) : ''}</p>` : o.status === 'Cancelled' && o.cancelReason ? `<p class="note">Cancelled: ${esc(o.cancelReason)}</p>` : ''}${adm && needsRefund(o) ? `<p class="note">${paid(o) ? 'Payment was received: refund needed.' : 'GCash payment not verified yet: check your GCash for this reference, then Reject it or mark it refunded.'}</p>` : ''}${o.refunded ? `<p class="note">Refunded ${fmt(o.refunded)}</p>` : ''}<p><b>Order total: ${peso(o.total)}</b></p>${isWalkin(o) ? '' : uploadsHtml(o) + (o.files.length ? `<p>Files to send on Facebook: ${o.files.map(esc).join(', ')}</p>` : '') + (!o.uploads.length && !o.files.length && !o.filesDeleted ? '<p>No files uploaded yet.</p>' : '') + (!upFiles(o).length && !o.filesDeleted && o.status === 'Pending' ? `<p class="note">${adm ? 'Files may arrive on your Facebook page' : 'You can also send files via our Facebook page'}. Order number <b>${esc(o.id)}</b>.${fbUrl() ? ` ${fbA('Open Facebook page ↗')}` : ''}</p>` : '')}${o.fbname ? `<p>${isWalkin(o) ? 'Customer' : 'Facebook name'}: ${esc(o.fbname)}</p>` : ''}${o.notes ? `<p>Notes: ${esc(o.notes)}</p>` : ''}${isWalkin(o) ? `<p class="note"><b>Walk-in order</b> taken at the counter. ${o.pay === 'gcash' ? 'Paid by GCash' + (o.ref ? ', ref ' + esc(o.ref) : '') : 'Cash'}.</p>` : `<p class="note">${o.pay === 'gcash' ? `GCash ref ${esc(o.ref)} → ${esc(db.settings.gcash)}` : 'Pay at the counter when you pick up.'}<br>Pickup: ${esc(db.settings.address)}, ${esc(db.settings.hours)}.</p>`}${!adm && o.uid === cur()?.id && o.status === 'Pending' ? `<p class="row"><button type="button" class="btn sm" data-act="addFiles" data-id="${esc(o.id)}">Add files</button><button type="button" class="btn danger sm" data-act="cancelOrder" data-id="${esc(o.id)}">Cancel this order</button></p>` : ''}${adm ? `<p><button type="button" class="btn ghost sm" data-act="printSlip" data-id="${esc(o.id)}">Print slip</button></p>` : ''}${!adm && o.uid === cur()?.id ? `<p><button type="button" class="btn sm" data-act="reorder" data-id="${esc(o.id)}">Order again</button></p>` : ''}${adm && o.status === 'Ready for pickup' ? `<p><button type="button" class="btn sm" data-act="notify" data-id="${esc(o.id)}">${o.notified ? 'Notify again' : 'Notify customer'}</button></p>` : ''}`); fillLinks($('#dlgB')); },
   notify: id => { const o = db.orders.find(x => x.id === id), name = (o.fbname || '').split(' ')[0], base = location.href.split('#')[0];
     const msg = `Hi${name ? ' ' + name : ''}! Your ${db.settings.name} order ${o.id} is ready for pickup.\n${paid(o) ? 'Payment received.' : o.pay === 'cop' ? 'Please pay ' + peso(o.total) + ' at pickup.' : 'Your GCash payment is still being verified.'}\nPickup: ${db.settings.address}\nHours: ${db.settings.hours}\nOrder status: ${base}#track/${o.id}`;
-    ask('Notify ' + o.id, `<p>${o.fbname ? `Customer's Facebook name: <b>${esc(o.fbname)}</b>. ` : 'No Facebook name on this order. '}Copy the message, then reply in their Messenger thread on your Facebook page.</p><label>Message<textarea id="nmsg" rows="7">${esc(msg)}</textarea></label><div class="row" style="margin-top:10px"><button type="button" class="btn ghost sm" data-act="copyMsg">Copy message</button>${fbA('Open Facebook page ↗', 'btn ghost sm')}</div><p class="note">This prototype can't send Facebook messages by itself. Press "Mark as notified" once you have sent it.</p>`, 'Mark as notified', async () => { if (await patchOrder(o.id, {notified: nowIso()})) { toast(o.id + ' marked as notified'); views.admin(); } }); },
+    ask('Notify ' + o.id, `<p>${o.fbname ? `Customer's Facebook name: <b>${esc(o.fbname)}</b>. ` : 'No Facebook name on this order. '}Copy the message, then reply in their Messenger thread on your Facebook page.</p><label>Message<textarea id="nmsg" rows="7">${esc(msg)}</textarea></label><div class="row" style="margin-top:10px"><button type="button" class="btn ghost sm" data-act="copyMsg">Copy message</button>${fbA('Open Facebook page ↗', 'btn ghost sm')}</div>${o.emailed && (!o.readyAt || Date.parse(o.emailed) >= Date.parse(o.readyAt)) ? `<p class="note">The customer was emailed automatically on ${esc(fmt(o.emailed))}.</p>` : ''}<p class="note">Facebook messages can't be sent automatically. Press "Mark as notified" once you have sent it.</p>`, 'Mark as notified', async () => { if (await patchOrder(o.id, {notified: nowIso()})) { toast(o.id + ' marked as notified'); views.admin(); } }); },
   copyMsg: () => { const t = $('#nmsg'); t.select(); (navigator.clipboard?.writeText(t.value) || Promise.reject()).then(() => toast('Message copied'), () => { document.execCommand('copy'); toast('Message copied'); }); },
   verify: id => setPay(id, 'Verified', 'Payment verified'),
   reject: id => setPay(id, 'Rejected', 'Payment rejected'),
-  cash: id => setPay(id, 'Paid', 'Marked as paid')
+  cash: id => setPay(id, 'Paid', 'Marked as paid'),
+  complete: id => changeStatus(id, 'Completed'),
+  printSlip: id => { const o = db.orders.find(x => x.id === id); if (o) printSlips([o]); },
+  printSlips: () => { const L = filtered().filter(o => ['Pending', 'Printing'].includes(o.status));
+    if (!L.length) return toast('No Pending or Printing orders match the current filters.', 'warn');
+    sure('Print job slips?', `Print slips for <b>${L.length}</b> Pending/Printing order${L.length > 1 ? 's' : ''} matching the current filters?`, 'Print', () => printSlips(L)); },
+  togglePause: () => { const p = db.settings.paused === true;
+    sure(p ? 'Resume online orders?' : 'Pause online orders?', p ? 'Customers will be able to place orders again.' : 'Customers will see a notice and can\'t place new orders until you resume. Walk-in orders still work.', p ? 'Resume' : 'Pause', async () => { if (!await saveSettings({paused: !p})) return false; toast(p ? 'Online orders resumed' : 'Online orders paused'); views.admin(); }); },
+  staleCancel: id => sure('Cancel ' + id + '?', 'No files or payment arrived for this order. Cancel it?', 'Cancel order', async () => {
+    if (await patchOrder(id, {status: 'Cancelled', cancel_reason: STALE_REASON})) { toast(id + ' cancelled'); views.admin(); } }),
+  staleAll: () => { const L = staleList(); if (!L.length) return;
+    sure('Cancel ' + L.length + ' stale orders?', `${L.map(o => esc(o.id)).join(', ')} will be cancelled. This can't be undone.`, 'Cancel all', async () => {
+      const r = await sb.from('orders').update({status: 'Cancelled', cancel_reason: STALE_REASON, updated_at: nowIso()}).in('id', L.map(o => o.id)).select('id');
+      if (dbErr(r)) return false; await loadOrders(); toast(`${r.data?.length || 0} orders cancelled`); views.admin(); }); },
+  receipt: id => { const o = db.orders.find(x => x.id === id); if (!o) return; const wait = o.payStatus === 'Awaiting verification';
+    ask('GCash receipt · ' + o.id, `<p>Reference <b>${esc(o.ref) || '–'}</b> · <b>${peso(o.total)}</b> · to ${esc(db.settings.gcash)} · ${badge(o.payStatus)}</p>${upReceipts(o).map(u => `<p><img class="rimg" alt="GCash receipt for ${esc(o.id)}" data-path="${esc(u.path)}" data-b="receipts" hidden><br><a class="btn ghost sm" data-path="${esc(u.path)}" data-b="receipts" target="_blank" rel="noopener noreferrer">Open full size</a></p>`).join('')}<p class="note">Check that the amount, reference number and date match your GCash history before verifying.</p>`,
+      wait ? 'Verify payment' : '', wait ? async () => { if (await patchOrder(o.id, {pay_status: 'Verified'})) { toast('Payment verified'); views.admin(); } } : null);
+    fillLinks($('#dlgB')); },
+  addFiles: id => { const o = db.orders.find(x => x.id === id), u = cur(); if (!o || !u || o.uid !== u.id) return;
+    if (o.status !== 'Pending') return toast('Files can only be added while the order is Pending. Please message us on Facebook.', 'warn');
+    const st = {ups: [], rcpt: null}, gc = o.pay === 'gcash';
+    ask('Add files to ' + o.id, `<div class="stack" id="afx"><label>Print file(s) <small class="hint">Up to ${MAX_FILES} files, 25 MB each.</small><input type="file" name="up" multiple accept="${FILE_EXT.map(x => '.' + x).join(',')}"></label>${gc ? '<label>GCash receipt screenshot (optional)<input type="file" name="rcpt" accept="image/*"></label>' : ''}<ul class="errs err" id="afer"></ul><ul class="flist" id="afl"></ul><p class="note" id="upst" aria-live="polite" hidden></p></div>`, 'Upload', async () => {
+      const list = [...st.ups.map(file => ({file, kind: 'file'})), ...(st.rcpt ? [{file: st.rcpt, kind: 'receipt'}] : [])];
+      if (!list.length) { $('#afer').innerHTML = '<li>Choose at least one file.</li>'; return false; }
+      const el = $('#upst'); el.hidden = false; const fail = await uploadAll(o.id, list, (n, t, name) => { el.textContent = `Uploading ${n} of ${t}: ${name}…`; });
+      await loadOrders(); rerender();
+      if (fail.length) { $('#afer').innerHTML = `<li>These didn't upload: ${fail.map(esc).join(', ')}. Please try again, or send them on Facebook.</li>`; st.ups = st.ups.filter(x => fail.includes(x.name)); st.rcpt = st.rcpt && fail.includes(st.rcpt.name) ? st.rcpt : null; show(); return false; }
+      toast(list.length === 1 ? 'File uploaded' : list.length + ' files uploaded'); });
+    const box = $('#afx'), show = () => { $('#afl').innerHTML = st.ups.map((x, i) => `<li><span>${esc(x.name)} <small>${kb(x.size)}</small></span><button type="button" class="btn ghost sm" data-ru="${i}">Remove</button></li>`).join('') + (st.rcpt ? `<li><span>Receipt: ${esc(st.rcpt.name)} <small>${kb(st.rcpt.size)}</small></span><button type="button" class="btn ghost sm" data-rr="1">Remove</button></li>` : ''); };
+    box.onchange = e => { const inp = e.target, er = []; if (inp.type !== 'file') return;
+      [...inp.files].forEach(x => { const m = inp.name === 'rcpt' ? checkFile(x, 'receipt') : checkFile(x, 'file') || (st.ups.length >= MAX_FILES ? `You can add up to ${MAX_FILES} files at a time.` : ''); if (m) er.push(m); else if (inp.name === 'rcpt') st.rcpt = x; else st.ups.push(x); });
+      inp.value = ''; $('#afer').innerHTML = er.map(x => `<li>${esc(x)}</li>`).join(''); show(); };
+    box.onclick = e => { const r = e.target.closest('[data-ru]'); if (r) { st.ups.splice(+r.dataset.ru, 1); show(); } if (e.target.closest('[data-rr]')) { st.rcpt = null; show(); } }; }
 };
+const STALE_REASON = 'No files or payment received';
+/* status change with the GCash rule: unverified GCash orders stay Pending (the database enforces this too) */
+const changeStatus = (id, nv) => { const o = db.orders.find(x => x.id === id); if (!o || o.status === nv) return;
+  if (gcashBlocked(o, nv)) return ask('Verify the GCash payment first', `<p>${esc(o.id)} is paid by GCash (ref <b>${esc(o.ref) || '–'}</b>, ${peso(o.total)}) and the payment is <b>${esc(o.payStatus)}</b>.</p><p>Check your GCash history${upReceipts(o).length ? ' and the receipt photo' : ''}, verify the payment, then start printing. This prevents printing orders that were never paid.</p>`, 'Go to Payments', () => { views.admin('payments'); });
+  return sure('Change order status?', `Change ${esc(id)} from <b>${esc(o.status)}</b> to <b>${esc(nv)}</b>?`, 'Change status', async () => { const fields = {status: nv}; if (nv === 'Completed' && o.pay === 'cop') fields.pay_status = 'Paid'; if (await patchOrder(id, fields)) { toast(`${id}: ${nv}`); views.admin(); if (nv === 'Ready for pickup') setTimeout(() => acts.notify(id), 80); } }); };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) acts[b.dataset.act]?.(b.dataset.id, b); if (e.target.id === 'burger') { const l = $('#links').classList.toggle('open'); e.target.setAttribute('aria-expanded', l); } else if (e.target.closest('#links')) $('#links').classList.remove('open'); });
-document.addEventListener('change', e => { if (e.target.dataset.f) { F[e.target.dataset.f] = e.target.value; return views.admin(); } const id = e.target.dataset.status; if (!id) return; const o = db.orders.find(x => x.id === id); const nv = e.target.value; e.target.value = o.status; return sure('Change order status?', `Change ${esc(id)} from <b>${esc(o.status)}</b> to <b>${esc(nv)}</b>?`, 'Change status', async () => { const fields = {status: nv}; if (nv === 'Completed' && o.pay === 'cop') fields.pay_status = 'Paid'; if (await patchOrder(id, fields)) { toast(`${id}: ${nv}`); views.admin(); if (nv === 'Ready for pickup') setTimeout(() => acts.notify(id), 80); } }); });
+document.addEventListener('change', e => { if (e.target.dataset.f) { F[e.target.dataset.f] = e.target.value; return views.admin(); } const id = e.target.dataset.status; if (!id) return; const o = db.orders.find(x => x.id === id); const nv = e.target.value; e.target.value = o.status; return changeStatus(id, nv); });
 
 /* ---------- router ---------- */
 function route() { const [p, a] = (location.hash.slice(1) || 'home').split('/'); nav(); document.body.classList.toggle('wide', p === 'admin'); document.querySelectorAll('#links a').forEach(l => l.classList.toggle('on', l.getAttribute('href') === '#' + p)); (views[p] || views.home)(a); window.scrollTo({top: 0, behavior: 'instant'}); app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter'); }
