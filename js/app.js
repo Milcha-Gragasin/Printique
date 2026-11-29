@@ -466,11 +466,11 @@ const acts = {
       if (d.pay === 'later' && d.status === 'Completed') { toast('A completed order should be marked as paid.', 'bad'); return false; }
       if (d.pay === 'gcash' && d.ref.trim() && !/^\d{10,13}$/.test(d.ref.trim())) { toast('GCash reference must be 10–13 digits, or leave it blank.', 'bad'); return false; }
       const when = d.when ? new Date(d.when) : new Date(); if (isNaN(when)) { toast('Enter a valid date and time.', 'bad'); return false; }
-      const nextId = () => 'WI-' + String(Math.max(0, ...db.orders.filter(isWalkin).map(o => parseInt(o.id.slice(3), 10) || 0)) + 1).padStart(4, '0');
-      const row = {id: nextId(), user_id: db.me.id, items: cart.map(({sid, group, sub, opt, item, addons, qty, copies, total}) => ({sid, group, sub, opt, item, addons, qty, copies, total})), files: [], fbname: d.cname.trim(), notes: d.notes.trim(), pay: P[0], ref: d.pay === 'gcash' ? d.ref.trim() : '', pay_status: P[1], status: d.status, total: tot(), created_at: when.toISOString(), updated_at: nowIso()};
-      let r; for (let i = 0; i < 2; i++) { r = await sb.from('orders').insert(row).select('id'); if (!r.error || r.error.code !== '23505') break; await loadOrders(); row.id = nextId(); }
+      /* 'WI-NEW' is replaced with the next WI-xxxx number by a database trigger (supabase/004_walkin_ids.sql) */
+      const row = {id: 'WI-NEW', user_id: db.me.id, items: cart.map(({sid, group, sub, opt, item, addons, qty, copies, total}) => ({sid, group, sub, opt, item, addons, qty, copies, total})), files: [], fbname: d.cname.trim(), notes: d.notes.trim(), pay: P[0], ref: d.pay === 'gcash' ? d.ref.trim() : '', pay_status: P[1], status: d.status, total: tot(), created_at: when.toISOString(), updated_at: nowIso()};
+      const r = await sb.from('orders').insert(row).select('id');
       if (dbErr(r)) return false; if (!r.data?.length) { toast('Could not save the order.', 'bad'); return false; }
-      await loadOrders(); toast('Walk-in order ' + row.id + ' added'); views.admin(); });
+      await loadOrders(); toast('Walk-in order ' + r.data[0].id + ' added'); views.admin(); });
     const F2 = $('#dlgForm'), w = $('#wi'), rd = () => { const fd = new FormData(F2); return {...Object.fromEntries(fd), addons: fd.getAll('addons')}; }, cs = () => svcOf(F2.sid.value);
     const fillO = () => { F2.opt.innerHTML = vars(cs()).filter(v => (v.group || '') === F2.group.value && (v.sub || '') === F2.sub.value).map(v => `<option value="${esc(v.label)}">${esc(v.label)} – ${peso(v.price)}</option>`).join(''); };
     const fillSub = () => { const sv = cs(), l = [...new Set(vars(sv).filter(v => (v.group || '') === F2.group.value).map(v => v.sub || ''))];
