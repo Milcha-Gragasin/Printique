@@ -1,13 +1,34 @@
 // Printique: email the customer when their order turns "Ready for pickup".
 // Called by the orders_after_ready trigger (supabase/003_email_and_cleanup.sql).
-// Secrets (supabase secrets set ...): HOOK_SECRET, RESEND_API_KEY, MAIL_FROM, SITE_URL
+// Secrets: HOOK_SECRET, MAIL_FROM, SITE_URL, and either
+//   GMAIL_USER + GMAIL_APP_PASSWORD  (send from the shop's Gmail, preferred while there's no domain), or
+//   RESEND_API_KEY                   (send through Resend, needs a verified domain to reach customers)
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import nodemailer from 'npm:nodemailer@6';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const peso = (n: number) => '₱' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+type Mail = { from: string; to: string; replyTo?: string; subject: string; html: string; text: string };
+// Gmail over port 465 (Supabase blocks outgoing 25 and 587); falls back to Resend. Throws on failure.
+async function sendMail(m: Mail) {
+  if (env('GMAIL_APP_PASSWORD')) {
+    const t = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true,
+      auth: { user: env('GMAIL_USER'), pass: env('GMAIL_APP_PASSWORD').replace(/\s+/g, '') } });
+    await t.sendMail(m);
+    return 'gmail';
+  }
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: m.from, to: [m.to], reply_to: m.replyTo, subject: m.subject, html: m.html, text: m.text }),
+  });
+  if (!r.ok) throw new Error(`Resend ${r.status}: ${await r.text()}`);
+  return 'resend';
+}
 
 Deno.serve(async req => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
@@ -46,13 +67,13 @@ ${track ? `<p><a href="${esc(track)}">Check your order status</a></p>` : ''}
 <p style="color:#5B6584;font-size:13px">Questions? Reply to this email or message ${esc(s.facebook || shop)} on Facebook.</p></div>`;
   const text = `Hi${first ? ' ' + first : ''}! Your ${shop} order ${o.id} is ready for pickup.\nTotal: ${peso(o.total)}. ${due}\nPickup: ${s.address}\nHours: ${s.hours}${track ? '\nStatus: ' + track : ''}`;
 
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${env('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: env('MAIL_FROM') || `${shop} <onboarding@resend.dev>`, to: [p.email], reply_to: s.email || undefined, subject: `${shop}: order ${o.id} is ready for pickup`, html, text }),
-  });
-  if (!r.ok) { console.error('Resend error', r.status, await r.text()); return json({ error: 'email failed' }, 502); }
+  // Gmail always sends as the signed-in account, so use that address when Gmail is configured.
+  const from = env('GMAIL_APP_PASSWORD') ? `${shop} <${env('GMAIL_USER')}>` : env('MAIL_FROM') || `${shop} <onboarding@resend.dev>`;
+  let via = '';
+  try {
+    via = await sendMail({ from, to: p.email, replyTo: s.email || undefined, subject: `${shop}: order ${o.id} is ready for pickup`, html, text });
+  } catch (e) { console.error('email error', e); return json({ error: 'email failed', detail: String((e as Error)?.message ?? e).slice(0, 200) }, 502); }
 
   await sb.from('orders').update({ emailed_at: new Date().toISOString() }).eq('id', o.id);
-  return json({ sent: true });
+  return json({ sent: true, via });
 });

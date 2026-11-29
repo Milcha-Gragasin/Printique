@@ -7,34 +7,43 @@ The website talks straight to Supabase. Run these steps once, in order. Each `.s
 | 0 | `security-fixes.sql` (already applied 30 Nov 2026) | SQL Editor |
 | 1 | `001_order_rules.sql`: GCash guard, pause switch and daily cap, remembered preferences, sign-up consent | SQL Editor |
 | 2 | `002_storage.sql`: private buckets for print files and GCash receipts | SQL Editor |
-| 3 | Resend account and email settings | Resend + Dashboard (below) |
+| 3 | Gmail app password and email settings | Google account + Dashboard (below) |
 | 4 | Deploy the `notify-ready` and `purge-files` Edge Functions | Supabase CLI (below) |
 | 5 | `003_email_and_cleanup.sql`: Ready emails and the daily file cleanup | SQL Editor |
 | 6 | `004_walkin_ids.sql`: walk-in order numbers (WI-xxxx) come from the database. **Run before deploying the matching `app.js`**, or walk-in saves get the placeholder id `WI-NEW` | SQL Editor |
-
 | 7 | `005_function_grants.sql`: lets the Edge Functions (service_role) read and update the tables they use | SQL Editor |
 
-Steps 1 and 2 are enough for the GCash rule, pausing orders, the daily limit, uploads and receipt photos. Steps 3–5 add email.
+Steps 1 and 2 are enough for the GCash rule, pausing orders, the daily limit, uploads and receipt photos. Steps 3–5 and 7 add email and file cleanup.
 
 The website works before any of these steps are run. Features that need a missing step show an error when someone uses them.
 
 ---
 
-## 3. Email with Resend
+## 3. Email from the shop's Gmail
 
-1. Create a free account at resend.com.
-2. Add the shop's domain under **Domains** and add the DNS records it shows.
-   - Without a domain, Resend only delivers to your own account email. That's fine for testing.
-3. Create an API key with **Sending access**.
+There's no domain yet, so emails are sent from `milchaprinting@gmail.com` (about 500 a day max).
+
+1. On that Google account, turn on **2-Step Verification** (myaccount.google.com → Security).
+2. Then open **App passwords** (search for it in the account settings), create one called "Printique", and copy the 16-letter password. Google shows it only once.
+
+**Ready-for-pickup emails:** add these in **Dashboard → Edge Functions → Secrets**:
+
+| Name | Value |
+|---|---|
+| `GMAIL_USER` | `milchaprinting@gmail.com` |
+| `GMAIL_APP_PASSWORD` | the app password |
+| `SITE_URL` | the live website address, e.g. `https://printique.pages.dev` (adds the "Check your order status" link) |
+
+When `GMAIL_APP_PASSWORD` is set, `notify-ready` sends through Gmail. Otherwise it uses Resend (`RESEND_API_KEY`, `MAIL_FROM`), which only reaches customers once you own a domain. Moving to your own domain later means: verify it in Resend, set `MAIL_FROM` to an address on it, and delete `GMAIL_APP_PASSWORD`.
 
 **Forgot-password emails** (Supabase Auth):
 
 - **Authentication → Emails → SMTP Settings**: turn on custom SMTP.
-  - Host: `smtp.resend.com`
+  - Host: `smtp.gmail.com`
   - Port: `465`
-  - Username: `resend`
-  - Password: the API key
-  - Sender: e.g. `orders@your-domain`
+  - Username: `milchaprinting@gmail.com`
+  - Password: the app password
+  - Sender email: `milchaprinting@gmail.com`, sender name: `Printique`
 - **Authentication → URL Configuration**:
   - Set **Site URL** to the live website address.
   - Add the same address to **Redirect URLs**, plus `http://127.0.0.1:5500` for local testing.
@@ -43,30 +52,24 @@ The website works before any of these steps are run. Features that need a missin
 
 ## 4. Edge Functions
 
-Install the Supabase CLI (`npm i -g supabase`). Then, from this repo's root folder:
+The CLI can't be installed with `npm i -g`; run it through `npx` from this repo's root folder:
 
 ```powershell
-supabase login
+npx supabase@latest login
 ```
 ```powershell
-supabase link --project-ref edarmbfyexhppaqempkg
+npx supabase@latest link --project-ref edarmbfyexhppaqempkg
 ```
 
-If the CLI says the project isn't set up, run `supabase init` once. It only adds `supabase/config.toml` and leaves these files alone.
+`HOOK_SECRET` (any long random string, the same as `printique_hook_secret` in Vault, step 5) goes in **Dashboard → Edge Functions → Secrets** with the step 3 secrets.
 
-Set the secrets. `HOOK_SECRET` is any long random string; keep it for step 5:
-
-```powershell
-supabase secrets set HOOK_SECRET=<long-random-string> RESEND_API_KEY=<resend-key> MAIL_FROM="Printique <orders@your-domain>" SITE_URL=https://your-site
-```
-
-Deploy both functions. The database calls them with `HOOK_SECRET`, not a login token, which is why they use `--no-verify-jwt`:
+Deploy both functions. `--use-api` means Docker isn't needed. The database calls them with `HOOK_SECRET`, not a login token, which is why they use `--no-verify-jwt`:
 
 ```powershell
-supabase functions deploy notify-ready --no-verify-jwt
+npx supabase@latest functions deploy notify-ready --no-verify-jwt --use-api
 ```
 ```powershell
-supabase functions deploy purge-files --no-verify-jwt
+npx supabase@latest functions deploy purge-files --no-verify-jwt --use-api
 ```
 
 ## 5. Turn on emails and cleanup
@@ -85,5 +88,5 @@ Then run `003_email_and_cleanup.sql`.
 - **GCash guard:** in the browser console, as admin, try `sb.from('orders').update({status:'Printing'}).eq('id','<unverified GCash order>')`. It should fail with "Verify the GCash payment…".
 - **Pause:** pause orders in Admin → Settings, then try to order as a customer. The form is disabled, and calling `place_order` directly is refused.
 - **Uploads:** as customer B, `sb.storage.from('order-files').createSignedUrl('<customer A path>', 60)` must fail.
-- **Ready email:** set an order to *Ready for pickup*, then check `select * from net._http_response order by created desc limit 5;` and the Resend dashboard.
+- **Ready email:** set an order to *Ready for pickup*, then check `select * from net._http_response order by created desc limit 5;` and the inbox. The function's reply says `"via":"gmail"` or `"via":"resend"`.
 - **Cleanup:** `select public.printique_call('purge-files', '{}');` runs it now. It only removes files from orders done more than 14 days ago.

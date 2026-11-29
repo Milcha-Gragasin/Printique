@@ -14,6 +14,23 @@ python -m http.server 5500 --bind 127.0.0.1
 
 Then open http://127.0.0.1:5500. It connects to the live Supabase project, so changes you make there are real.
 
+## Publishing (Cloudflare Pages)
+
+The live site is hosted free on **Cloudflare Pages**, which allows business sites (GitHub Pages and Vercel's free plan don't). Every push to `main` republishes it.
+
+Pages project settings (Workers & Pages → the project → Settings → Build):
+
+| Setting | Value |
+|---|---|
+| Production branch | `main` |
+| Framework preset | None |
+| Build command | `mkdir -p dist && cp -r index.html css js assets _headers dist/` |
+| Build output directory | `dist` |
+
+Only the website files are copied into `dist`, so `supabase/` and `notes/` are never served. `_headers` adds security headers that the `<meta>` CSP can't set (for example, blocking other sites from framing the page).
+
+When the address changes, also update Supabase → Authentication → URL Configuration and the `SITE_URL` function secret.
+
 ## Files
 
 | Path | What's in it |
@@ -23,6 +40,7 @@ Then open http://127.0.0.1:5500. It connects to the live Supabase project, so ch
 | `js/data.js` | Shared constants (order statuses) |
 | `css/styles.css` | Styles |
 | `assets/` | Logo |
+| `_headers` | Extra security headers for Cloudflare Pages |
 | `supabase/` | Database setup: SQL to run in order, Edge Functions, and its own [README](supabase/README.md) |
 | `notes/` | Dev notes (e.g. the security review). **Kept on `dev` only, don't merge into `main`.** |
 
