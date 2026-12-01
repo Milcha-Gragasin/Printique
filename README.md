@@ -14,20 +14,20 @@ python -m http.server 5500 --bind 127.0.0.1
 
 Then open http://127.0.0.1:5500. It connects to the live Supabase project, so changes you make there are real.
 
-## Publishing (Cloudflare Pages)
+## Publishing (Cloudflare Workers)
 
-The live site is hosted free on **Cloudflare Pages**, which allows business sites (GitHub Pages and Vercel's free plan don't). Every push to `main` republishes it.
+The live site is a free **Cloudflare Workers** static site at https://printique.gragasinmilchaseiah.workers.dev (Cloudflare allows business sites on its free plan; GitHub Pages and Vercel's free plan don't). Every push to `main` republishes it.
 
-Pages project settings (Workers & Pages → the project → Settings → Build):
+Worker build settings (Workers & Pages → printique → Settings → Build):
 
 | Setting | Value |
 |---|---|
 | Production branch | `main` |
-| Framework preset | None |
 | Build command | `mkdir -p dist && cp -r index.html css js assets _headers dist/` |
-| Build output directory | `dist` |
+| Deploy command | `npx wrangler deploy` |
+| Root directory | `/` |
 
-Only the website files are copied into `dist`, so `supabase/` and `notes/` are never served. `_headers` adds security headers that the `<meta>` CSP can't set (for example, blocking other sites from framing the page).
+`wrangler.jsonc` tells the deploy to publish only `dist/`, so `supabase/`, `notes/` and the READMEs are never served. `_headers` adds security headers that the `<meta>` CSP can't set (for example, blocking other sites from framing the page).
 
 When the address changes, also update Supabase → Authentication → URL Configuration and the `SITE_URL` function secret.
 
@@ -40,7 +40,8 @@ When the address changes, also update Supabase → Authentication → URL Config
 | `js/data.js` | Shared constants (order statuses) |
 | `css/styles.css` | Styles |
 | `assets/` | Logo |
-| `_headers` | Extra security headers for Cloudflare Pages |
+| `_headers` | Extra security headers for Cloudflare |
+| `wrangler.jsonc` | Cloudflare deploy config: publish only `dist/` |
 | `supabase/` | Database setup: SQL to run in order, Edge Functions, and its own [README](supabase/README.md) |
 | `notes/` | Dev notes (e.g. the security review). **Kept on `dev` only, don't merge into `main`.** |
 
