@@ -1,0 +1,107 @@
+/* B · STICKER ZINE (dev candidate)
+   A photocopied, risograph-printed zine made by students for students.
+   Palette: riso inks. Yellow #FFD400, Fluorescent Pink #FF48B0, Riso Blue #0078BF, Green #00A95C, Riso Black #1C1A1A, newsprint #FFF6DC.
+   Text never sits on pink or yellow in white (contrast), it uses Riso Black.
+   Immersive bits: paper grain over everything, a slightly misregistered pink second layer on headings, washi tape
+   holding the cards down, a "pickup only" badge that spins as you scroll, torn zig-zag edges, stickers slapped on. */
+[data-theme=zine]{
+  --paper:#FFF6DC;--card:#FFFDF5;--ink:#1C1A1A;--on-ink:#FFF6DC;--mute:#4D4842;--line:#E5D9B6;
+  --y:#FFD400;--m:#FF48B0;--c:#0078BF;--g:#00A95C;--accent-text:#B5006C;--focus:#0078BF;
+  --top-bg:rgba(255,246,220,.94);--note-bg:#FFF0A6;--note-line:#1C1A1A;--pick-bg:#FFE1F1;--chip-bg:#F4EACB;
+  --ok:#00703E;--ok-bg:#D3F2DE;--warn:#7E5200;--warn-bg:#FFEDB0;--bad:#B9124B;--bad-bg:#FFE0EB;--ready-line:#1C1A1A;
+  --foot-bg:#00629E;--foot-fg:#EAF4FB;--foot-head:#FFFFFF;--band-bg:#00629E;--band-fg:#EAF4FB;--band-head:#FFFFFF;
+  --toast-bg:#1C1A1A;--toast-fg:#FFF6DC;--backdrop:rgba(28,26,26,.55);
+  --r-card:20px;--r-btn:999px;--r-field:12px;--shadow-lift:0 8px 0 -1px var(--ink);
+  --zig:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50% 100%/24px 12px repeat-x;
+  scrollbar-color:var(--m) var(--paper)
+}
+[data-theme=zine] ::selection{background:var(--m);color:var(--ink)}
+/* risograph grain over the whole page */
+[data-theme=zine] body::after{content:"";position:fixed;inset:0;z-index:55;pointer-events:none;background:var(--grain-dark);opacity:.16;mix-blend-mode:multiply}
+[data-theme=zine] h1,[data-theme=zine] h2{letter-spacing:-.035em;text-shadow:3px 2px 0 rgba(255,72,176,.5)}
+[data-theme=zine] .eyebrow{display:inline-block;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:999px;padding:4px 12px;letter-spacing:.06em;transform:rotate(-2deg)}
+
+/* hero: full-bleed yellow, halftone dots, torn zig-zag bottom edge */
+[data-theme=zine] .hero-band{background:radial-gradient(rgba(28,26,26,.1) 1.2px,transparent 1.6px) 0 0/14px 14px,var(--y);padding-bottom:12px;
+  -webkit-mask:linear-gradient(#000 0 0) top/100% calc(100% - 11px) no-repeat,var(--zig);mask:linear-gradient(#000 0 0) top/100% calc(100% - 11px) no-repeat,var(--zig)}
+[data-theme=zine] .reg::before,[data-theme=zine] .reg::after{display:none}
+[data-theme=zine] .reg em{display:inline-block;background:var(--m);color:var(--ink);padding:0 .14em .04em;border-radius:6px;transform:rotate(-3deg);text-shadow:none}
+[data-theme=zine] .hero2 p.lead{color:var(--ink)}
+[data-theme=zine] .hero-band .btn.ghost{background:#fff;border-color:var(--ink)}
+
+/* sticker cluster */
+[data-theme=zine] .stickers{position:relative;min-height:400px}
+[data-theme=zine] .sticker{position:absolute;display:grid;gap:2px;min-width:150px;text-decoration:none;color:var(--ink);background:#fff;border:5px solid #fff;outline:2px dashed var(--ink);outline-offset:4px;border-radius:24px;padding:14px 18px;box-shadow:0 7px 0 rgba(28,26,26,.2);transition:transform .25s var(--ease);animation:zn-slap .45s var(--ease) backwards}
+[data-theme=zine] .sticker b{font:800 1.35rem/1.05 var(--f1);letter-spacing:-.02em}
+[data-theme=zine] .sticker span{font-weight:600;font-size:.9rem}
+[data-theme=zine] .sticker::after{content:"";position:absolute;right:-5px;bottom:-5px;width:26px;height:26px;border-radius:0 0 22px 0;background:linear-gradient(135deg,transparent 50%,#E9DDB8 50%);transform:scale(0);transform-origin:100% 100%;transition:transform .2s var(--ease)}
+[data-theme=zine] .sticker.s0{left:2%;top:6%;rotate:-7deg}
+[data-theme=zine] .sticker.s1{left:46%;top:0;rotate:6deg;background:var(--c);border-color:var(--c);color:#fff;animation-delay:.08s}
+[data-theme=zine] .sticker.s2{left:0;top:50%;rotate:3deg;background:var(--g);border-color:var(--g);animation-delay:.16s}
+[data-theme=zine] .sticker.s3{left:auto;right:2%;top:58%;max-width:46%;rotate:-5deg;background:var(--m);border-color:var(--m);animation-delay:.24s}
+@keyframes zn-slap{from{transform:scale(1.25);opacity:0}}
+@media(hover:hover) and (pointer:fine){[data-theme=zine] .sticker:hover{rotate:0deg;transform:scale(1.05);z-index:3}[data-theme=zine] .sticker:hover::after{transform:scale(1)}}
+[data-theme=zine] .sticker:active{transform:scale(.97)}
+[data-theme=zine] .doodle{position:absolute;left:8%;bottom:0;font-weight:600;font-size:.9rem;rotate:-4deg;text-decoration:underline wavy var(--m);text-underline-offset:6px}
+.stickers .doodle,.zbadge{display:none}[data-theme=zine] .stickers .doodle{display:block}
+/* spinning "pickup only" badge: turns as you scroll */
+[data-theme=zine] .zbadge{display:block;position:absolute;right:30%;top:36%;width:104px;height:104px;z-index:2;pointer-events:none}
+[data-theme=zine] .zbadge circle{fill:var(--ink)}
+[data-theme=zine] .zbadge text{fill:var(--y);font:700 10.5px 'Space Mono',monospace;letter-spacing:.06em}
+[data-theme=zine] .zbadge .zb-p{font:800 34px var(--f1);fill:var(--m)}
+@supports (animation-timeline:scroll()){[data-theme=zine] .zbadge{animation:zn-spin linear both;animation-timeline:scroll(root)}}
+@keyframes zn-spin{from{transform:rotate(0)}to{transform:rotate(540deg)}}
+@media(max-width:900px){
+  [data-theme=zine] .stickers{min-height:0;display:flex;flex-wrap:wrap;gap:22px 18px;padding:8px 6px 36px}
+  [data-theme=zine] .stickers>.sticker[class]{position:relative;left:auto;right:auto;top:auto;min-width:0;max-width:none;flex:1 1 140px}
+  [data-theme=zine] .doodle{left:auto;right:6px}
+  [data-theme=zine] .zbadge{right:-6px;top:-58px;width:84px;height:84px}
+}
+
+/* cards: die-cut stickers held down with washi tape */
+[data-theme=zine] .card{border:2px solid var(--ink)}
+[data-theme=zine] .grid{gap:34px 30px}
+[data-theme=zine] .svc{border:2px solid var(--ink);outline:2px dashed rgba(28,26,26,.35);outline-offset:5px;rotate:-1.2deg;margin-top:10px}
+[data-theme=zine] .svc:nth-child(even){rotate:1deg}
+[data-theme=zine] .svc:hover{rotate:0deg;transform:translateY(-4px)}
+[data-theme=zine] .svc::before{content:"";position:absolute;left:50%;top:-16px;width:92px;height:26px;translate:-50% 0;rotate:-4deg;opacity:.85;
+  background:repeating-linear-gradient(45deg,rgba(255,255,255,.35) 0 6px,transparent 6px 12px),var(--m)}
+[data-theme=zine] .svc:nth-child(3n+2)::before{background-color:var(--c);rotate:3deg}
+[data-theme=zine] .svc:nth-child(3n)::before{background-color:var(--g);rotate:-2deg}
+[data-theme=zine] .svc{position:relative}
+[data-theme=zine] .svc>.ic{background:var(--y);border-radius:50%}
+[data-theme=zine] .facts{background:#fff}
+
+/* buttons: pills with a chunky ink drop */
+[data-theme=zine] .btn{box-shadow:0 4px 0 var(--ink);border-color:var(--ink)}
+[data-theme=zine] .btn:not(.ghost){background:var(--ink);color:var(--on-ink)}
+[data-theme=zine] .btn:hover{transform:translateY(-2px)}
+[data-theme=zine] .btn:not(.ghost):hover{background:var(--c);color:#fff;border-color:var(--ink)}
+[data-theme=zine] .btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+[data-theme=zine] .btn.sm{box-shadow:0 3px 0 var(--ink)}
+[data-theme=zine] #links a.on{box-shadow:inset 0 -.55em 0 var(--y)}
+[data-theme=zine] input,[data-theme=zine] select,[data-theme=zine] textarea{border:2px solid var(--ink)}
+[data-theme=zine] .opts label{border:2px solid var(--ink);border-radius:999px}
+[data-theme=zine] .badge:not(.ob){border:2px solid currentColor;font-weight:700}
+[data-theme=zine] .toast{border:2px solid var(--ink);border-radius:16px;rotate:-1deg;box-shadow:0 5px 0 var(--m)}
+
+/* how it works: riso-blue band with bright numbered stickers */
+[data-theme=zine] .band ol.steps li::before{border:3px solid #fff;rotate:-8deg;background:var(--y);color:var(--ink)}
+[data-theme=zine] .band ol.steps li:nth-child(2)::before{background:var(--m);color:var(--ink)}
+[data-theme=zine] .band ol.steps li:nth-child(3)::before{background:var(--g);color:var(--ink)}
+[data-theme=zine] .band ol.steps li:nth-child(4)::before{background:#fff;color:var(--ink)}
+[data-theme=zine] .cta{background:var(--y)}
+/* footer: torn zig-zag top edge */
+[data-theme=zine] .foot{padding-top:56px;-webkit-mask:linear-gradient(#000 0 0) bottom/100% calc(100% - 11px) no-repeat,conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) 50% 0/24px 12px repeat-x;
+  mask:linear-gradient(#000 0 0) bottom/100% calc(100% - 11px) no-repeat,conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) 50% 0/24px 12px repeat-x}
+
+/* summary, preview and progress */
+[data-theme=zine] .sum{rotate:.6deg}
+[data-theme=zine] .paper-sheet{border:2px solid var(--ink);border-radius:8px;rotate:-4deg}
+[data-theme=zine] .plates i{height:16px;border-radius:999px;border:2px solid var(--ink);background:#fff}
+[data-theme=zine] .plates li.on i{background:var(--m)}
+[data-theme=zine] .plates li[aria-current] i{background:var(--y)}
+
+/* page change: slapped down like a fresh sticker */
+[data-theme=zine] #app.enter{animation:zn-page .35s var(--ease)}
+@keyframes zn-page{from{opacity:0;transform:scale(1.025) rotate(-.4deg)}}

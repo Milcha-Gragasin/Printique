@@ -1,0 +1,103 @@
+/* A · PRESS RUN (dev candidate)
+   The site is a sheet running through an offset press.
+   Palette: process inks only. Cyan #00A0E3, Magenta #E5007D, Yellow #FFE500, Key (black) #16171C, on uncoated stock #F4F1E8.
+   Immersive bits: crop marks + halftone rosette on the hero, a registration-mark cursor, the headline printing in
+   C and M passes, an ink-coverage bar in the header that fills as you scroll, a colour-control strip on the footer,
+   pages feeding in from the top like a sheet. */
+[data-theme=press]{
+  --paper:#F4F1E8;--card:#FFFFFF;--ink:#16171C;--on-ink:#FFFFFF;--mute:#58564E;--line:#D9D3C3;
+  --c:#00A0E3;--m:#E5007D;--y:#FFE500;--accent-text:#B5005F;--focus:#00A0E3;
+  --top-bg:rgba(244,241,232,.94);--note-bg:#FFF8C7;--note-line:#E3CF3F;--pick-bg:#FCE6F2;--chip-bg:#ECE7D9;
+  --ok:#0B7A52;--ok-bg:#DCF1E6;--warn:#8F5600;--warn-bg:#FFF0C9;--bad:#C1123F;--bad-bg:#FCE4EA;--ready-line:#9BD3B8;
+  --foot-bg:#16171C;--foot-fg:#BAB6A8;--foot-head:#FFFFFF;--band-bg:#16171C;--band-fg:#C5C1B3;--band-head:#FFFFFF;
+  --toast-bg:#16171C;--toast-fg:#FFFFFF;--backdrop:rgba(22,23,28,.55);
+  --r-card:3px;--r-btn:3px;--r-field:3px;--f-meta:'Space Mono',ui-monospace,monospace;
+  --shadow-lift:-5px 5px 0 var(--c),5px -5px 0 var(--m);--crop:var(--ink);
+  --reg-cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3E%3Ccircle cx='15' cy='15' r='7' fill='none' stroke='%2316171C' stroke-width='1.6'/%3E%3Cpath d='M15 1v28M1 15h28' stroke='%2316171C' stroke-width='1.6'/%3E%3C/svg%3E") 15 15,crosshair;
+  scrollbar-color:var(--ink) var(--paper)
+}
+[data-theme=press] ::selection{background:var(--y);color:var(--ink)}
+
+/* mono slug lines: the press-sheet language */
+[data-theme=press] .eyebrow,[data-theme=press] .ticket small,[data-theme=press] th,[data-theme=press] .plates span,[data-theme=press] .svc>small,
+[data-theme=press] .hint,[data-theme=press] .foot-note,[data-theme=press] .paper small,[data-theme=press] .badge:not(.ob),[data-theme=press] .toast{font-family:var(--f-meta);letter-spacing:.02em}
+[data-theme=press] .eyebrow{color:var(--ink);font-size:.74rem;letter-spacing:.08em}
+[data-theme=press] .eyebrow::before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;vertical-align:-1px;background:conic-gradient(var(--c) 0 25%,var(--m) 0 50%,var(--y) 0 75%,var(--ink) 0)}
+[data-theme=press] .badge:not(.ob){border-radius:2px;text-transform:uppercase;font-size:.68rem;font-weight:700}
+
+/* header: ink coverage fills C → M → Y → K as you scroll */
+@supports (animation-timeline:scroll()){
+  [data-theme=press] .top::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;transform-origin:0 50%;
+    background:linear-gradient(90deg,var(--c) 0 25%,var(--m) 0 50%,var(--y) 0 75%,var(--ink) 0);animation:pr-ink linear both;animation-timeline:scroll(root)}
+  @keyframes pr-ink{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+}
+
+/* hero: a press sheet with crop marks, a halftone rosette and a registration-mark cursor */
+[data-theme=press] .hero-band{margin:12px 12px 0;cursor:var(--reg-cursor);overflow:hidden;background:
+  linear-gradient(var(--crop),var(--crop)) left 0 top 18px/14px 1px no-repeat,linear-gradient(var(--crop),var(--crop)) left 18px top 0/1px 14px no-repeat,
+  linear-gradient(var(--crop),var(--crop)) right 0 top 18px/14px 1px no-repeat,linear-gradient(var(--crop),var(--crop)) right 18px top 0/1px 14px no-repeat,
+  linear-gradient(var(--crop),var(--crop)) left 0 bottom 18px/14px 1px no-repeat,linear-gradient(var(--crop),var(--crop)) left 18px bottom 0/1px 14px no-repeat,
+  linear-gradient(var(--crop),var(--crop)) right 0 bottom 18px/14px 1px no-repeat,linear-gradient(var(--crop),var(--crop)) right 18px bottom 0/1px 14px no-repeat}
+[data-theme=press] .hero-band::before{content:"";position:absolute;inset:0 0 0 38%;pointer-events:none;opacity:.55;
+  background:radial-gradient(circle,rgba(0,160,227,.5) 1.4px,transparent 1.9px) 0 0/9px 9px,radial-gradient(circle,rgba(229,0,125,.45) 1.4px,transparent 1.9px) 3px 4px/9px 9px,radial-gradient(circle,rgba(255,229,0,.7) 1.4px,transparent 1.9px) 6px 2px/9px 9px;
+  -webkit-mask:radial-gradient(70% 80% at 70% 50%,#000 10%,transparent 75%);mask:radial-gradient(70% 80% at 70% 50%,#000 10%,transparent 75%)}
+[data-theme=press] .hero2{position:relative;padding-top:64px;padding-bottom:56px}
+[data-theme=press] .reg::before,[data-theme=press] .reg::after{transform:none}
+[data-theme=press] .reg::before{animation:pass-c 1.1s var(--ease) .25s backwards}
+[data-theme=press] .reg::after{animation:pass-m 1.1s var(--ease) .55s backwards}
+@keyframes pass-c{from{transform:translate(-18px,12px);opacity:0}30%{opacity:1}to{transform:none}}
+@keyframes pass-m{from{transform:translate(18px,-10px);opacity:0}30%{opacity:1}to{transform:none}}
+@media(hover:hover) and (pointer:fine){[data-theme=press] .reg:hover::before{transform:translate(-4px,3px)}[data-theme=press] .reg:hover::after{transform:translate(4px,-3px)}}
+
+/* hero art: two plates under a perforated job ticket, registration targets, colour bar */
+[data-theme=press] .press-art{filter:drop-shadow(0 18px 30px rgba(22,23,28,.18))}
+[data-theme=press] .press-art::before{background:var(--c);mix-blend-mode:multiply;border-radius:2px;transform:translate(38px,-6px) rotate(8deg);width:min(300px,74%);height:82%}
+[data-theme=press] .press-art::after{content:"";position:absolute;width:min(300px,74%);height:82%;background:var(--m);mix-blend-mode:multiply;border-radius:2px;transform:translate(-36px,16px) rotate(-7deg);opacity:.92}
+[data-theme=press] .ticket{z-index:1;border-radius:2px;box-shadow:none;transform:rotate(-2deg);padding-top:28px;
+  -webkit-mask:radial-gradient(circle at 8px 0,#0000 5px,#000 5.5px) 0 0/16px 100% repeat-x;mask:radial-gradient(circle at 8px 0,#0000 5px,#000 5.5px) 0 0/16px 100% repeat-x}
+[data-theme=press] .cmyk i{border-radius:0}
+.regmark,.colorbar{display:none}
+[data-theme=press] .regmark{display:block;position:absolute;z-index:2;left:4%;top:6%;width:30px;height:30px;border:1.5px solid var(--ink);border-radius:50%;
+  background:linear-gradient(var(--ink),var(--ink)) center/1.5px 100% no-repeat,linear-gradient(var(--ink),var(--ink)) center/100% 1.5px no-repeat}
+[data-theme=press] .regmark.r2{left:auto;top:auto;right:4%;bottom:6%}
+[data-theme=press] .colorbar{display:block;position:absolute;z-index:2;bottom:2%;left:8%;width:150px;height:12px;
+  background:linear-gradient(90deg,var(--c) 0 12.5%,var(--m) 0 25%,var(--y) 0 37.5%,var(--ink) 0 50%,#8CD3F1 0 62.5%,#F28DC0 0 75%,#FFF27F 0 87.5%,#8A8B8E 0)}
+
+/* service cards: crop marks in each corner; hover slips the plates out of register */
+[data-theme=press] .svc{border-radius:2px;background:
+  linear-gradient(var(--line),var(--line)) left 6px top 6px/10px 1px no-repeat,linear-gradient(var(--line),var(--line)) left 6px top 6px/1px 10px no-repeat,
+  linear-gradient(var(--line),var(--line)) right 6px bottom 6px/10px 1px no-repeat,linear-gradient(var(--line),var(--line)) right 6px bottom 6px/1px 10px no-repeat,var(--card)}
+[data-theme=press] .svc:hover{transform:translateY(-2px)}
+[data-theme=press] .btn:active{transform:scale(.97)}
+[data-theme=press] .btn:not(.ghost):hover{transform:none;background:var(--ink);border-color:var(--ink);box-shadow:-3px 3px 0 var(--c),3px -3px 0 var(--m)}
+[data-theme=press] .btn.ghost:hover{border-color:var(--ink);box-shadow:-2px 2px 0 var(--c),2px -2px 0 var(--m)}
+[data-theme=press] #links a.on{box-shadow:inset 0 -3px 0 var(--m)}
+[data-theme=press] .more{color:var(--accent-text)}
+
+/* how it works: one plate per step */
+[data-theme=press] .band{background:radial-gradient(rgba(255,255,255,.06) 1px,transparent 1.5px) 0 0/8px 8px,var(--band-bg)}
+[data-theme=press] .band ol.steps li::before{border-radius:2px;color:#fff;background:var(--c)}
+[data-theme=press] .band ol.steps li:nth-child(2)::before{background:var(--m)}
+[data-theme=press] .band ol.steps li:nth-child(3)::before{background:var(--y);color:var(--ink)}
+[data-theme=press] .band ol.steps li:nth-child(4)::before{background:#fff;color:var(--ink)}
+
+/* order summary as a job ticket */
+[data-theme=press] .sum{border-radius:2px;padding-top:30px;-webkit-mask:radial-gradient(circle at 8px 0,#0000 5px,#000 5.5px) 0 0/16px 100% repeat-x;mask:radial-gradient(circle at 8px 0,#0000 5px,#000 5.5px) 0 0/16px 100% repeat-x}
+[data-theme=press] .sum h3::before{content:"JOB TICKET";display:block;font:700 .7rem var(--f-meta);letter-spacing:.12em;color:var(--mute);margin-bottom:4px}
+[data-theme=press] .paper-sheet{border-radius:0;box-shadow:-3px 3px 0 var(--c),3px -3px 0 var(--m)}
+
+/* progress: each step lays down one ink */
+[data-theme=press] .plates i{height:14px;border-radius:0;background:transparent;border:1.5px dashed var(--line)}
+[data-theme=press] .plates li.on i{border-style:solid;border-color:var(--c);background:var(--c)}
+[data-theme=press] .plates li.on:nth-child(2) i{border-color:var(--m);background:var(--m)}
+[data-theme=press] .plates li.on:nth-child(3) i{border-color:var(--y);background:var(--y)}
+[data-theme=press] .plates li.on:nth-child(4) i{border-color:var(--ink);background:var(--ink)}
+
+/* footer: a colour-control strip runs along the top edge */
+[data-theme=press] .foot{border-top:10px solid;border-image:linear-gradient(90deg,var(--c) 0 12.5%,var(--m) 0 25%,var(--y) 0 37.5%,#fff 0 50%,#8CD3F1 0 62.5%,#F28DC0 0 75%,#FFF27F 0 87.5%,#8A8B8E 0) 1}
+[data-theme=press] .toast{border-radius:2px}
+[data-theme=press] dialog{border-radius:3px}
+
+/* page change: the next sheet feeds in from the top */
+[data-theme=press] #app.enter{animation:pr-feed .5s var(--ease)}
+@keyframes pr-feed{from{clip-path:inset(0 0 100% 0);transform:translateY(-10px)}to{clip-path:inset(0 0 0 0);transform:none}}

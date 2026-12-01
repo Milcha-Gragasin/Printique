@@ -1,0 +1,79 @@
+/* D · DARKROOM (dev candidate)
+   A photo lab under safelight: Printique's photo services (ID pictures, polaroids, photo prints) developing in the tray.
+   Palette: darkroom. Room black #0F0B0B, tray #1A1414, print white #F2EAE0, safelight red #E5372B, amber safelight #F2A23A,
+   warm paper #F5D9A8. Red is never used for body text below 4.5:1; links and labels use #FF6A5C.
+   Immersive bits: a red safelight glow that follows the pointer (js/fx.js), film grain, services as frames on a contact
+   sheet that "develop" into view, film-strip sprockets on the footer, pages exposing in like a print. */
+[data-theme=darkroom]{
+  color-scheme:dark;
+  --paper:#0F0B0B;--card:#1A1414;--ink:#F2EAE0;--on-ink:#140E0E;--mute:#B5A79C;--line:#3A2C2A;
+  --c:#F2A23A;--m:#E5372B;--y:#F5D9A8;--accent-text:#FF6A5C;--focus:#F2A23A;
+  --top-bg:rgba(15,11,11,.9);--note-bg:#241A16;--note-line:#5A3B2C;--pick-bg:#2C1816;--chip-bg:#2A2120;
+  --ok:#86D9A2;--ok-bg:#15291C;--warn:#F2B15A;--warn-bg:#2E2111;--bad:#FF8478;--bad-bg:#341614;--ready-line:#2F5C3C;
+  --foot-bg:#080606;--foot-fg:#ADA095;--foot-head:#F2EAE0;--band-bg:#1C0C0B;--band-fg:#CDB9AE;--band-head:#F2EAE0;
+  --toast-bg:#F2EAE0;--toast-fg:#140E0E;--backdrop:rgba(0,0,0,.7);
+  --r-card:4px;--r-btn:2px;--r-field:2px;--f1:'Big Shoulders Display','Bricolage Grotesque',sans-serif;--f-meta:'Space Mono',ui-monospace,monospace;
+  --shadow-lift:0 0 0 1px var(--c),0 18px 40px -12px rgba(229,55,43,.5);
+  scrollbar-color:#3A2C2A var(--paper)
+}
+[data-theme=darkroom] ::selection{background:var(--m);color:#fff}
+[data-theme=darkroom] body{background:radial-gradient(120% 80% at 50% 0%,#1A1110,transparent 70%),var(--paper)}
+/* the safelight: follows the pointer, rests at the top right like a lamp */
+[data-theme=darkroom] body::before{content:"";position:fixed;inset:0;z-index:55;pointer-events:none;mix-blend-mode:screen;
+  background:radial-gradient(560px circle at var(--mx,82%) var(--my,-60px),rgba(229,55,43,.26),transparent 65%)}
+[data-theme=darkroom] body::after{content:"";position:fixed;inset:0;z-index:55;pointer-events:none;background:var(--grain-light);opacity:.06}
+[data-theme=darkroom] h1,[data-theme=darkroom] h2{font-weight:900;text-transform:uppercase;letter-spacing:.01em;line-height:.95}
+[data-theme=darkroom] h1{font-size:clamp(3.2rem,10vw,6.6rem)}
+[data-theme=darkroom] h3{font-family:var(--f2);font-weight:600}
+[data-theme=darkroom] .eyebrow,[data-theme=darkroom] .badge:not(.ob),[data-theme=darkroom] th,[data-theme=darkroom] .plates span,[data-theme=darkroom] .svc>small,[data-theme=darkroom] .paper small{font-family:var(--f-meta);letter-spacing:.04em}
+[data-theme=darkroom] .eyebrow{font-size:.74rem}
+[data-theme=darkroom] .eyebrow::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:var(--m);box-shadow:0 0 10px 2px rgba(229,55,43,.7);vertical-align:1px}
+[data-theme=darkroom] .reg::before,[data-theme=darkroom] .reg::after{display:none}
+[data-theme=darkroom] .reg em{font-style:normal;color:var(--accent-text);text-shadow:0 0 28px rgba(229,55,43,.65)}
+
+/* hero: the lamp glow from above, a contact sheet of service frames */
+[data-theme=darkroom] .hero-band{background:radial-gradient(60% 90% at 78% 0%,rgba(229,55,43,.16),transparent 70%)}
+[data-theme=darkroom] .film-wrap{position:relative;rotate:-3deg;padding:6px}
+[data-theme=darkroom] .film{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:32px 16px;background:#050404;border-radius:3px;box-shadow:0 30px 60px -24px rgba(229,55,43,.45),0 0 0 1px #2A1E1B}
+[data-theme=darkroom] .film::before,[data-theme=darkroom] .film::after{content:"";position:absolute;left:12px;right:12px;top:11px;height:10px;opacity:.7;
+  background:repeating-linear-gradient(90deg,rgba(245,217,168,.55) 0 11px,transparent 11px 22px);border-radius:2px}
+[data-theme=darkroom] .film::after{top:auto;bottom:11px}
+[data-theme=darkroom] .frame{position:relative;aspect-ratio:4/3;display:grid;align-content:end;gap:2px;padding:12px;text-decoration:none;color:var(--ink);
+  background:radial-gradient(90% 70% at 30% 30%,#4A2E28,#1C1311);border:1px solid #2A1E1B;transition:transform .2s var(--ease),box-shadow .2s var(--ease);animation:dr-develop 1.8s var(--ease) backwards}
+[data-theme=darkroom] .frame:nth-child(2){animation-delay:.25s}[data-theme=darkroom] .frame:nth-child(3){animation-delay:.5s}[data-theme=darkroom] .frame:nth-child(4){animation-delay:.75s}
+[data-theme=darkroom] .frame em{position:absolute;top:8px;left:10px;font:700 .72rem var(--f-meta);font-style:normal;color:var(--c)}
+[data-theme=darkroom] .frame b{font:900 clamp(1.1rem,2.4vw,1.45rem)/1 var(--f1);text-transform:uppercase;letter-spacing:.02em}
+[data-theme=darkroom] .frame span{font-size:.82rem;color:var(--mute)}
+@media(hover:hover) and (pointer:fine){[data-theme=darkroom] .frame:hover{transform:translateY(-3px);box-shadow:0 0 0 2px var(--c)}}
+[data-theme=darkroom] .frame:active{transform:scale(.97)}
+[data-theme=darkroom] .film-cap{margin:14px 0 0;text-align:center;font:700 .72rem var(--f-meta);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+@keyframes dr-develop{from{filter:brightness(2.6) contrast(.15) sepia(.9);opacity:.1}}
+
+/* cards develop in one after another */
+[data-theme=darkroom] .card{border-color:var(--line)}
+[data-theme=darkroom] .svc{animation:dr-develop 1.4s var(--ease) backwards}
+[data-theme=darkroom] .svc:nth-child(2){animation-delay:.15s}[data-theme=darkroom] .svc:nth-child(3){animation-delay:.3s}[data-theme=darkroom] .svc:nth-child(4){animation-delay:.45s}[data-theme=darkroom] .svc:nth-child(n+5){animation-delay:.6s}
+[data-theme=darkroom] .svc>.ic{background:#241A17}
+[data-theme=darkroom] .btn:not(.ghost):hover{transform:none;background:var(--c);border-color:var(--c);color:var(--on-ink)}
+[data-theme=darkroom] .btn.ghost:hover{border-color:var(--ink)}
+[data-theme=darkroom] .btn:active{transform:scale(.97)}
+[data-theme=darkroom] #links a.on{color:var(--ink)!important;box-shadow:inset 0 -2px 0 var(--m)}
+[data-theme=darkroom] .badge:not(.ob){border-radius:2px;text-transform:uppercase;font-size:.68rem;font-weight:700}
+
+/* how it works: under the red lamp */
+[data-theme=darkroom] .band{background:radial-gradient(70% 120% at 50% 0%,rgba(229,55,43,.22),transparent 70%),var(--band-bg)}
+[data-theme=darkroom] .band ol.steps li::before{background:var(--m);color:#fff;box-shadow:0 0 18px 2px rgba(229,55,43,.55)}
+
+/* footer: film-strip sprockets along the top */
+[data-theme=darkroom] .foot{position:relative;padding-top:60px}
+[data-theme=darkroom] .foot::before{content:"";position:absolute;left:0;right:0;top:14px;height:12px;opacity:.5;background:repeating-linear-gradient(90deg,rgba(245,217,168,.6) 0 14px,transparent 14px 28px)}
+
+/* order page and progress: frames on a strip, exposed frames glow amber */
+[data-theme=darkroom] .paper-sheet{border-color:var(--line);box-shadow:0 0 24px -6px rgba(229,55,43,.5)}
+[data-theme=darkroom] .plates i{height:18px;border-radius:1px;background:#050404;border:1.5px solid var(--line)}
+[data-theme=darkroom] .plates li.on i{background:var(--c);border-color:var(--c);box-shadow:0 0 12px -2px rgba(242,162,58,.7)}
+[data-theme=darkroom] .plates li[aria-current] i{background:var(--m);border-color:var(--m);box-shadow:0 0 14px 0 rgba(229,55,43,.75)}
+
+/* page change: the print exposes in */
+[data-theme=darkroom] #app.enter{animation:dr-expose .5s var(--ease)}
+@keyframes dr-expose{from{opacity:0;filter:brightness(1.8)}}
