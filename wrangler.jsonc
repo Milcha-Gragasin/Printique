@@ -1,0 +1,10 @@
+// Cloudflare Workers static site. The build command copies only the website
+// files into dist/ (see README → Publishing); this makes `npx wrangler deploy`
+// publish that folder instead of the whole repository (supabase/, README, ...).
+{
+  "name": "printique",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}
