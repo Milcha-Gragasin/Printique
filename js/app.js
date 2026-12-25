@@ -82,8 +82,9 @@ const todayIso = () => { const n = manila(new Date()); return isoDay(Date.UTC(n.
 const closedOn = iso => (db.settings.closed || []).find(c => iso >= c.from && iso <= (c.to || c.from));
 const fmtDay = (iso, y) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-PH', {month: 'short', day: 'numeric', ...(y ? {year: 'numeric'} : {}), timeZone: 'UTC'});
 const rangeText = (c, y) => fmtDay(c.from, y) + (c.to && c.to !== c.from ? '–' + fmtDay(c.to, y) : '');
-const closureNote = () => { const t = todayIso(), n = manila(new Date()), lim = isoDay(Date.UTC(n.y, n.m - 1, n.d + 14));
-  const l = (db.settings.closed || []).filter(c => (c.to || c.from) >= t && c.from <= lim).sort((a, b) => a.from < b.from ? -1 : 1);
+const closuresSoon = () => { const t = todayIso(), n = manila(new Date()), lim = isoDay(Date.UTC(n.y, n.m - 1, n.d + 14));
+  return (db.settings.closed || []).filter(c => (c.to || c.from) >= t && c.from <= lim).sort((a, b) => a.from < b.from ? -1 : 1); };
+const closureNote = () => { const l = closuresSoon();
   return l.length ? `<p class="note"><b>Closed days coming up:</b> ${l.map(c => rangeText(c) + (c.reason ? ' (' + esc(c.reason) + ')' : '')).join(', ')}. Orders placed then are processed when we reopen.</p>` : ''; };
 /* ---------- estimated pickup (from each service's "Ready in" text) ---------- */
 const DAY_MS = 864e5;
@@ -118,7 +119,25 @@ const ICONS = {
   frame:'<rect x="5" y="3" width="14" height="18" rx="1.5"/><rect x="7.5" y="5.5" width="9" height="9"/>',
   star:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'
 };
-const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ICONS.doc}</svg>`;
+/* each service is drawn as the thing it sells, picked by its icon (so services added in Admin get one too) */
+const obj = (x, y, r, inner, c = '') => `<g transform="translate(${x} ${y}) rotate(${r})"><g class="oj ${c}">${inner}</g></g>`;
+const sheetOf = (w, h, inner = '', fill = '#FFFDF8') => `<rect x="${-w / 2 + 2}" y="${-h / 2 + 4}" width="${w}" height="${h}" fill="#2B2418" opacity=".2"/><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="${fill}"/>${inner}`;
+const inkLines = d => `<path d="${d}" stroke="#1F2A4A" stroke-width="2.4" opacity=".55" fill="none"/>`;
+const scene = (w, h) => `<svg x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" viewBox="0 0 100 70" preserveAspectRatio="xMidYMid slice"><path fill="#A9CBE6" d="M0 0h100v70H0z"/><circle cx="74" cy="18" r="9" fill="#F2DC4B"/><path fill="#5E8F74" d="m0 52 28-28 24 22 14-12 34 30v6H0z"/><path fill="#3E6B57" d="m0 62 34-14 66 14v8H0z"/></svg>`;
+const faces = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<g transform="translate(${-45 + (i % 4) * 30} ${i > 3 ? 19 : -19})"><path fill="#CFE0EE" d="M-12-16h24v32h-24z"/><circle cy="-4" r="5.5" fill="#1F2A4A"/><path d="M-10 16c0-15 20-15 20 0z" fill="#1F2A4A"/></g>`).join('');
+const polaroid = (x, y, r, c) => obj(x, y, r, sheetOf(70, 84, `<g transform="translate(0 -7)">${scene(58, 58)}</g><path d="M-17-50h34v13h-34z" fill="#F6E9A0" opacity=".85"/>`), c);
+const sticker = (x, y, r, fill, icon, c = '') => obj(x, y, r, `<circle r="31" fill="#fff"/><path d="M26.6 4.7A27 27 0 1 0 4.7 26.6Z" fill="${fill}"/><path d="M30.5 5.4A31 31 0 0 0 5.4 30.5Z" fill="#D9D0BC"/><g transform="translate(-19 -21) scale(1.35)" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round">${ICONS[icon]}</g>`, c);
+const pages = pic => ['#DCE4EE', obj(100, 74, -9, sheetOf(74, 100), 'o1') + obj(140, 74, 8, sheetOf(74, 100), 'o2') + obj(120, 72, -1, sheetOf(74, 100, pic ? `<g transform="translate(0 -22)">${scene(56, 34)}</g>` + inkLines('M-28 6h56M-28 16h56M-28 26h56M-28 36h34') : inkLines('M-28-36h34M-28-22h56M-28-12h56M-28-2h48M-28 12h56M-28 22h56M-28 32h30')))];
+const ART = {
+  doc: () => pages(), book: () => pages(1),
+  photo: () => ['#E9D9C0', obj(104, 72, -7, sheetOf(120, 84), 'o1') + obj(126, 68, 4, sheetOf(124, 86, scene(112, 74) + '<path d="M10-37h22l-40 74h-22z" fill="#fff" opacity=".28"/>'), 'o2')],
+  card: () => ['#47705F', `<path d="M-200 26h640M-200 52h640M-200 78h640M-200 104h640${[...Array(19).keys()].map(i => `M${i * 32 - 168}-20v170`).join('')}" stroke="#fff" opacity=".2"/>` + obj(120, 66, -3, sheetOf(130, 86, faces + '<path d="M-60 0H60M-30-38v76M0-38v76M30-38v76" stroke="#C2412D" stroke-width="1.4" stroke-dasharray="4 3"/>'), 'o2')],
+  frame: () => ['#C9A77C', polaroid(82, 70, -9, 'o1') + polaroid(156, 72, 7, 'o2')],
+  star: icon => ['#BFD3E8', sticker(62, 74, -8, '#2F5D9E', icon, 'o1') + sticker(122, 58, 6, '#C2412D', icon) + sticker(182, 76, -4, '#2E6B3F', icon, 'o2')],
+  banner: () => ['#CFE0EA', '<path d="M32 0l16 34M208 0l-16 34" stroke="#6B5A3E" stroke-width="2"/>' + obj(120, 70, 0, sheetOf(156, 76, '<path d="M-60-14H60" stroke="#F2DC4B" stroke-width="14"/><path d="M-40 10h80M-26 22h52" stroke="#FFFDF8" stroke-width="5"/><g fill="#FFFDF8"><circle cx="-72" cy="-32" r="3"/><circle cx="72" cy="-32" r="3"/></g>', '#C2412D'), 'o2')]
+};
+ART.camera = ART.frame; ART.tag = ART.star;
+const svcArt = icon => { const [bg, inner] = (ART[icon] || ART.doc)(icon); return `<svg class="art" viewBox="0 0 240 130" style="background:${bg}" aria-hidden="true">${inner}</svg>`; };
 const badge = t => `<span class="badge ${/Verified|Paid|Completed|Ready/.test(t) ? 'b-ok' : /Cancel|Reject/.test(t) ? 'b-bad' : /Await|Pending|Pay at/.test(t) ? 'b-warn' : ''}">${esc(t)}</span>`;
 
 function toast(msg, type = '') {
@@ -152,7 +171,9 @@ function shopState() {
   for (let k = 0; k <= 400; k++) { const x = on(k); if (days.includes(x.d) && !x.cl && (k > 0 || now < a)) return {open: false, why, text: `Closed${why ? ' today' : ''} · opens ${k === 0 ? 'today' : k === 1 ? 'tomorrow' : k < 7 ? DAYN[x.d] : fmtDay(isoDay(x.x))} ${t(a)}`}; }
   return {open: false, why, text: 'Closed'};
 }
-function openBadge() { const el = $('#openb'), o = shopState(); if (!el) return; el.hidden = !o; if (o) { el.textContent = o.text; el.className = 'badge ob ' + (o.open ? 'b-ok' : 'b-bad'); } }
+/* desk light: the lamp is on whenever the shop is closed; afternoon starts at 3 PM; unreadable hours = morning */
+const lightOf = o => !o ? 'morning' : !o.open ? 'lamp' : manila(new Date()).min < 900 ? 'morning' : 'afternoon';
+function openBadge() { const el = $('#openb'), o = shopState(); if (!el) return; el.hidden = !o; if (o) { el.textContent = o.text; el.className = 'badge ob ' + (o.open ? 'b-ok' : 'b-bad'); } window.desk?.light(lightOf(o)); }
 function nav() {
   const u = cur(), home = u && (u.role === 'admin' ? 'admin' : 'dashboard');
   $('#links').innerHTML = '<a href="#home">Home</a><a href="#services">Services</a><a href="#track">Track order</a><a href="#faq">FAQ</a>' + (u
@@ -240,12 +261,35 @@ views.home = () => {
   <p class="lead">Place your order, choose paper size and color, and pay by GCash or at the counter. We print it, you pick it up.</p>
   <div class="row"><a class="btn" href="#order">Start an order</a><a class="btn ghost" href="#services">See prices</a><a class="btn ghost" href="#track">Track an order</a></div></div>
   ${(HERO_ART[document.documentElement.dataset.theme] || HERO_ART.press)(list)}</div></section>
-  <div class="wrap"><div class="card facts"><span><b>Pickup only</b>${esc(s.address)}</span><span><b>Open</b>${esc(s.hours)}</span><span><b>Contact</b>${esc(s.email)}</span><span><b>Pay with</b>GCash or cash on pickup</span></div>${pauseNote()}${closureNote()}</div>
+  <div class="wrap"><div class="shopinfo">${calendar()}<div class="card facts"><span><b>Pickup only</b>${esc(s.address)}</span><span><b>Open</b>${esc(s.hours)}</span><span><b>Contact</b>${esc(s.email)}</span><span><b>Pay with</b>GCash or cash on pickup</span></div></div>${pauseNote()}</div>
   <div class="wrap"><section class="sec"><div class="row between"><h2>Popular services</h2><a class="more" href="#services">View all services →</a></div><div class="grid four">${list.map(x => svcCard(x)).join('')}</div></section></div>
   <section class="band"><div class="wrap"><h2>How an order works</h2><ol class="steps"><li><h3>Order</h3>Pick your service and upload your files (or send them on our Facebook page).</li><li><h3>Customize</h3>Pick your size, color and quantity.</li><li><h3>Pay</h3>Send GCash or choose cash on pickup.</li><li><h3>Pick up</h3>Collect it when the status says Ready.</li></ol></div></section>
   <div class="wrap"><div class="card cta"><div><h2>Ready to print?</h2><p>Create an account, place your order, upload your files, and we'll have it ready for pickup.</p></div><a class="btn" href="#login/new">Create an account</a></div></div>`;
+  bindQuote();
 };
-/* DEV: hero art per candidate theme (js/theme.js). Keep only the chosen one before merging to main. */
+/* desk calendar: today, the next 7 days (closed ones crossed out) and any closures coming up */
+const calendar = () => { const n = manila(new Date()), base = Date.UTC(n.y, n.m - 1, n.d), days = shopHours()?.days || [0, 1, 2, 3, 4, 5, 6], o = shopState(), l = closuresSoon();
+  const day = (x, opt) => new Date(x).toLocaleDateString('en-PH', {...opt, timeZone: 'UTC'});
+  return `<section class="card cal" aria-label="Shop calendar"><div class="cal-page"><span>${day(base, {month: 'long'})}</span><b>${n.d}</b><span>${day(base, {weekday: 'long'})}</span></div>
+  <div class="cal-side">${o ? `<p class="cal-now">${esc(o.text)}</p>` : ''}<ol>${[0, 1, 2, 3, 4, 5, 6].map(k => { const x = base + k * DAY_MS, shut = !days.includes(new Date(x).getUTCDay()) || closedOn(isoDay(x)); return `<li${shut ? ' class="shut"' : ''}><small>${day(x, {weekday: 'short'})}</small><b>${new Date(x).getUTCDate()}</b>${shut ? '<span class="vh">closed</span>' : ''}</li>`; }).join('')}</ol>
+  ${l.length ? `<p class="cal-why"><b>Closed:</b> ${l.map(c => rangeText(c) + (c.reason ? ' (' + esc(c.reason) + ')' : '')).join(', ')}. Orders placed then are processed when we reopen.</p>` : ''}</div></section>`; };
+/* hero quote sheet: live prices; "Order this" carries the choices to the order form (kept in memory through log-in) */
+const quoteSheet = () => { const S = db.services.filter(s => s.active && vars(s).length);
+  return S.length ? `<form class="ticket quote" id="qf" aria-labelledby="qfT"><div class="cmyk" aria-hidden="true"><i></i><i></i><i></i><i></i></div><small id="qfT">QUICK QUOTE</small>
+  <label>Service<select name="sid">${S.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label><label>Option<select name="opt"></select></label>
+  <div class="cols"><label><span id="qfq"></span><input type="number" name="qty" min="1" max="500" step="1" required></label><label id="qfc">Copies<input type="number" name="copies" min="1" max="500" step="1" value="1" required></label></div>
+  <div class="tot"><span>Total</span><output id="qft"></output></div><button class="btn">Order this</button><small class="hint">Add-ons and files come next.</small></form>`
+  : '<div class="ticket"><b>No services are available right now.</b></div>'; };
+const bindQuote = () => { const f = $('#qf'); if (!f) return; const cs = () => svcOf(f.sid.value);
+  const read = () => { const v = vars(cs())[f.opt.value]; return {sid: +f.sid.value, group: v.group || '', sub: v.sub || '', opt: v.label, qty: +f.qty.value, copies: +f.copies.value}; };
+  const upd = () => { $('#qft').textContent = f.checkValidity() ? peso(calc(read())) : '–'; };
+  const fill = () => { const s = cs(), n = unitOf(s);
+    f.opt.innerHTML = gs(s).map(g => { const l = vars(s).map((v, i) => (v.group || '') === g ? `<option value="${i}">${esc([v.sub, v.label].filter(Boolean).join(' · '))} – ${peso(v.price)}</option>` : '').join(''); return g ? `<optgroup label="${esc(g)}">${l}</optgroup>` : l; }).join('');
+    $('#qfq').textContent = `Number of ${n}s`; $('#qfc').hidden = !s.askCopies; f.qty.value = s.askCopies ? 10 : 1; f.copies.value = 1; upd(); };
+  f.oninput = e => e.target.name === 'sid' ? fill() : upd();
+  f.onsubmit = e => { e.preventDefault(); pendingQuote = read(); goTo('#order/' + pendingQuote.sid); };
+  fill(); };
+/* Hero art per theme. The site uses desk; the others belong to the themes set aside in css/themes. */
 const TICKET = `<div class="ticket"><div class="cmyk"><i></i><i></i><i></i><i></i></div><small>ORDER SUMMARY</small><b>Docs printing: text only</b>
   <ul><li>A4 · Black &amp; white<span>₱3.00/page</span></li><li>10 pages × 1 copy<span></span></li><li>Pickup · Cash or GCash<span></span></li></ul><div class="tot"><span>Total</span><b>₱30.00</b></div></div>`;
 const svcShort = s => esc(s.name.split(':')[0]);
@@ -254,10 +298,11 @@ const HERO_ART = {
   zine: list => `<div class="stickers">${list.map((s, i) => `<a class="sticker s${i}" href="#order/${s.id}"><b>${svcShort(s)}</b><span>from ${peso(minP(s))}</span></a>`).join('')}
     <svg class="zbadge" viewBox="0 0 120 120" aria-hidden="true"><defs><path id="zc" d="M60 60m-43 0a43 43 0 1 1 86 0a43 43 0 1 1-86 0"/></defs><circle cx="60" cy="60" r="58"/><text><textPath href="#zc">PICKUP ONLY · GCASH OR CASH · PICKUP ONLY ·</textPath></text><text class="zb-p" x="60" y="73" text-anchor="middle">₱</text></svg>
     <span class="doodle" aria-hidden="true">tap a sticker to order</span></div>`,
-  desk: () => `<div class="desk-art" aria-hidden="true"><div class="ds ds1"></div><div class="ds ds2"></div>${TICKET}
-    <svg class="clip" viewBox="0 0 24 64"><path d="M8 16v30a6 6 0 0 0 12 0V11a9 9 0 0 0-18 0v37" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
-    <div class="sticky"><b>Pickup only</b>${esc(db.settings.hours)}</div>
-    <svg class="pencil" viewBox="0 0 230 18"><rect x="0" y="2" width="18" height="14" rx="3" fill="#E8A397"/><rect x="18" y="2" width="8" height="14" fill="#B9B4A8"/><rect x="26" y="2" width="166" height="14" fill="#F2C94C"/><rect x="26" y="7" width="166" height="4" fill="#E0B23A"/><path d="M192 2 220 9 192 16Z" fill="#E9D3AE"/><path d="M211 6.6 220 9 211 11.4Z" fill="#3A3A3A"/></svg></div>`,
+  desk: () => `<div class="desk-art"><svg class="lamp" viewBox="0 0 220 84" aria-hidden="true"><path d="M106 0h8v22h-8z" fill="#8A6B2F"/><path d="M84 20h52l54 48H30z" fill="#2E5A4C"/><path d="M84 20h16L58 68H30z" fill="#4A7D6B"/><ellipse cx="110" cy="68" rx="80" ry="8" fill="#FFE9B0"/></svg>
+    <div class="ds ds1" aria-hidden="true"></div><div class="ds ds2" aria-hidden="true"></div>${quoteSheet()}
+    <svg class="clip" aria-hidden="true" viewBox="0 0 24 64"><path d="M8 16v30a6 6 0 0 0 12 0V11a9 9 0 0 0-18 0v37" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+    <div class="sticky" aria-hidden="true"><b>Pickup only</b>${esc(db.settings.hours)}</div>
+    <svg class="pencil" aria-hidden="true" viewBox="0 0 230 18"><rect x="0" y="2" width="18" height="14" rx="3" fill="#E8A397"/><rect x="18" y="2" width="8" height="14" fill="#B9B4A8"/><rect x="26" y="2" width="166" height="14" fill="#F2C94C"/><rect x="26" y="7" width="166" height="4" fill="#E0B23A"/><path d="M192 2 220 9 192 16Z" fill="#E9D3AE"/><path d="M211 6.6 220 9 211 11.4Z" fill="#3A3A3A"/></svg></div>`,
   darkroom: list => `<div class="film-wrap"><div class="film">${list.map((s, i) => `<a class="frame" href="#order/${s.id}"><em>${i + 1}A</em><b>${svcShort(s)}</b><span>from ${peso(minP(s))}</span></a>`).join('')}</div><p class="film-cap" aria-hidden="true">Tap a frame to order</p></div>`,
   blueprint: () => `<svg class="plan" viewBox="0 0 320 380" aria-hidden="true"><defs><marker id="bpA" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 10 5 0 9z" fill="currentColor"/></marker></defs>
     <g class="draw"><rect x="60" y="44" width="180" height="255" pathLength="1"/><path d="M60 44l180 255M240 44 60 299" class="faint" pathLength="1"/><path d="M80 74h96M80 92h140M80 106h120M80 120h132M80 134h90" class="txt" pathLength="1"/>
@@ -273,7 +318,7 @@ const plates = st => { const i = STATUS.indexOf(st); return `<ol class="plates" 
 /* paper-size preview on the order page: matches the chosen size name to a sheet shape (mm) */
 const PAPER = [[/\ba4\b/i, 'A4', 210, 297], [/\ba3\b/i, 'A3', 297, 420], [/\ba5\b/i, 'A5', 148, 210], [/short|letter/i, 'Short', 216, 279], [/long|folio/i, 'Long', 216, 330], [/legal/i, 'Legal', 216, 356], [/\b3r\b/i, '3R', 89, 127], [/\b4r\b/i, '4R', 102, 152], [/\b5r\b/i, '5R', 127, 178]];
 const paperOf = txt => PAPER.find(p => p[0].test(txt));
-const svcCard = (s, full) => `<article class="card svc">${ic(s.icon)}<h3>${esc(s.name)}</h3><p>${esc(s.desc)}</p>${full ? plist(s) : `<div class="price">From ${peso(minP(s))}<small> per ${esc(unitOf(s))}</small></div>`}<small>Ready in: ${esc(s.eta)}</small>
+const svcCard = (s, full) => `<article class="card svc">${svcArt(s.icon)}<h3>${esc(s.name)}</h3><p>${esc(s.desc)}</p>${full ? plist(s) : `<div class="price">From ${peso(minP(s))}<small> per ${esc(unitOf(s))}</small></div>`}<small>Ready in: ${esc(s.eta)}</small>
 <div class="row"><a class="btn sm" href="#order/${s.id}">Order this</a></div></article>`;
 views.services = () => {
   const list = db.services.filter(s => s.active);
@@ -350,9 +395,10 @@ views.reset = () => {
   };
 };
 const fbPrompt = id => `<p><b>Last step:</b> send your file(s) to our Facebook page and include your order number <b>${esc(id)}</b>. You can also upload them from <a href="#dashboard">My account</a> → Add files.</p>${fbUrl() ? `<p><a class="btn" href="${esc(fbUrl())}" target="_blank" rel="noopener noreferrer">Go to Facebook page ↗</a></p>` : '<p class="note">Facebook link not set yet. Contact the shop.</p>'}<p class="note">We start printing once your files arrive.</p>`;
+const receivedStamp = id => `<div class="rcvd-pad"><div class="rcvd"><span>Received</span><b>${esc(id)}</b><small>${fmtDay(todayIso(), 1)}</small></div></div>`;
 views.order = sid => {
   const u = cur();
-  if (!u) { toast('Log in to place an order', 'warn'); return location.hash = '#login'; }
+  if (!u) { toast(pendingQuote ? 'Log in to finish your order. Your quote is saved.' : 'Log in to place an order', 'warn'); return location.hash = '#login'; }
   if (u.role === 'admin') { toast('Admins manage orders from the admin page', 'warn'); return location.hash = '#admin'; }
   const S = db.services.filter(s => s.active && vars(s).length);
   if (!S.length) { app.innerHTML = '<p class="empty">No services are available right now.</p>'; return; }
@@ -375,7 +421,7 @@ views.order = sid => {
   <h3 class="stp" data-n="4">Payment</h3><div class="opts" role="radiogroup" aria-label="Payment"><label><input type="radio" name="pay" value="gcash" checked>GCash</label><label><input type="radio" name="pay" value="cop">Cash on pickup</label></div>
   <div id="gc" class="note">Send the total to GCash <b>${esc(db.settings.gcash)}</b>, then enter the reference number.<label>GCash reference no.<input name="ref" inputmode="numeric" maxlength="13" placeholder="10–13 digits"></label><label>Screenshot of your GCash receipt (optional, helps us confirm faster)<input type="file" name="rcpt" accept="image/*"></label><ul class="flist" id="rcl"></ul></div>
   <p class="note">${FEE}</p><ul class="errs err" id="errs"></ul><button class="btn" id="osub">Review order</button></form>
-  <aside class="card sum"><h3>Order summary</h3><div class="paper" id="pv" aria-hidden="true" hidden><div class="paper-sheet" id="pvs"><i></i><i></i><i></i><i></i></div><small id="pvl"></small></div><dl id="sm"></dl><div class="total"><span>Total</span><span id="tt"></span></div><small>Pickup only. ${esc(db.settings.address)}</small></aside></div>`;
+  <aside class="card sum"><h3>Order summary</h3><div class="paper" id="pv" aria-hidden="true" hidden><div class="paper-sheet" id="pvs"><i></i><i></i><i></i><i></i></div><small id="pvl"></small></div><dl id="sm"></dl><ul class="env-files" id="envf" aria-label="Files"></ul><div class="total"><span>Total</span><span id="tt"></span></div><small>Pickup only. ${esc(db.settings.address)}</small></aside></div>`;
   const f = $('#of'), read = () => { const fd = new FormData(f); return {...Object.fromEntries(fd), addons: fd.getAll('addons')}; }, cs = () => svcOf(f.sid.value);
   const fillO = () => { f.opt.innerHTML = vars(cs()).filter(v => (v.group || '') === f.group.value && (v.sub || '') === f.sub.value).map(v => `<option value="${esc(v.label)}">${esc(v.label)} – ${peso(v.price)}</option>`).join(''); };
   const fillSub = () => { const s = cs(), l = [...new Set(vars(s).filter(v => (v.group || '') === f.group.value).map(v => v.sub || ''))];
@@ -385,12 +431,12 @@ views.order = sid => {
     $('#ao').hidden = !(s.addons || []).length;
     $('#ao').innerHTML = `<legend>Add-ons (per ${esc(n)})</legend>` + (s.addons || []).map(a => `<label class="row"><input type="checkbox" name="addons" value="${esc(a.label)}" style="width:auto">${addonText(a)} +${peso(a.price)}</label>`).join('');
     $('#ql').textContent = s.askCopies ? `Number of ${n}s per copy` : `Number of ${n}s`; $('#cl').hidden = !s.askCopies; $('#qc').style.gridTemplateColumns = s.askCopies ? '' : '1fr'; if (!s.askCopies) f.copies.value = 1; $('#ch').innerHTML = (s.choices || []).map((c, i) => `<label>${esc(c.label)}<select name="ch${i}">${c.values.map(v => `<option>${esc(v)}</option>`).join('')}</select></label>`).join(''); fillSub(); };
-  const RO = pendingReorder; pendingReorder = null; let cart = RO ? RO.items : []; const cartTotal = () => Math.round(cart.reduce((a, it) => a + it.total, 0) * 100) / 100;
+  const RO = pendingReorder; pendingReorder = null; let cart = RO ? RO.items : [], fresh = -1; const cartTotal = () => Math.round(cart.reduce((a, it) => a + it.total, 0) * 100) / 100;
   const upd = () => { const d = read(), s = cs(), v = findV(s, d.group, d.opt, d.sub); $('#gc').hidden = d.pay !== 'gcash';
     $('#cart').innerHTML = cart.map((it, i) => `<li><span>${itemLine(it)}</span><button type="button" class="btn ghost sm" data-rm="${i}" aria-label="Remove item ${i + 1}">Remove</button></li>`).join('');
     $('#cur').textContent = v ? `This item: ${peso(calc(d))} (${peso((+v.price) + addOn(s, d.addons))}/${unitOf(s)})` : '';
-    $('#sm').innerHTML = (cart.length ? cart.map(it => `<dt>${esc(sName(it))}<br><small>${esc(it.item)} · Qty ${+it.qty}${it.copies > 1 ? ' × ' + +it.copies : ''}</small></dt><dd>${peso(it.total)}</dd>`).join('') : '<dt>No items added yet</dt><dd></dd>') + `<dt>Payment</dt><dd>${d.pay === 'gcash' ? 'GCash' : 'Cash on pickup'}</dd>`;
-    $('#tt').textContent = peso(cartTotal());
+    $('#sm').innerHTML = (cart.length ? cart.map((it, i) => `<div class="env-slip${i === fresh ? ' new' : ''}"><dt>${esc(sName(it))}<br><small>${esc(it.item)} · Qty ${+it.qty}${it.copies > 1 ? ' × ' + +it.copies : ''}</small></dt><dd>${peso(it.total)}</dd></div>`).join('') : v ? `<div class="env-slip draft"><dt>${esc(sName(d))}<br><small>${esc(itemOf(s, d))} · Qty ${+d.qty || 0}${d.copies > 1 ? ' × ' + +d.copies : ''}</small></dt><dd>${peso(calc(d))}</dd></div>` : '<dt>No items added yet</dt><dd></dd>') + `<dt>Payment</dt><dd>${d.pay === 'gcash' ? 'GCash' : 'Cash on pickup'}</dd>`;
+    $('#tt').textContent = peso(cart.length ? cartTotal() : calc(d)); /* with nothing added, the item being filled in is what gets ordered */
     const pz = paperOf([d.sub, d.group, d.opt].join(' ')); $('#pv').hidden = !pz;
     if (pz) { const sh = $('#pvs'); sh.style.setProperty('--ar', (pz[2] / pz[3]).toFixed(3)); sh.classList.toggle('color', /colou?r|full/i.test(d.opt + ' ' + d.group) && !/black|b\s*&\s*w|grayscale/i.test(d.opt + ' ' + d.group)); $('#pvl').textContent = `${pz[1]} · ${pz[2]} × ${pz[3]} mm`; } };
   const mkItem = () => { const d = read(), s = cs(), er = [];
@@ -399,10 +445,10 @@ views.order = sid => {
     if (!(d.copies >= 1 && d.copies <= 500 && Number.isInteger(+d.copies))) er.push('Copies must be a whole number from 1 to 500.');
     return er.length ? {er} : {it: {sid: +d.sid, group: d.group, sub: d.sub || '', opt: d.opt, item: itemOf(s, d), addons: d.addons, qty: +d.qty, copies: +d.copies, total: calc(d)}}; };
   const addItem = () => { const r = mkItem(); $('#errs1').innerHTML = (r.er || []).map(x => `<li>${esc(x)}</li>`).join(''); if (r.er) return;
-    cart.push(r.it); f.qty.value = 1; if (cs().askCopies) f.copies.value = 1; f.querySelectorAll('[name=addons]').forEach(c => c.checked = false); upd(); toast('Item added. Add another or continue below.'); };
+    cart.push(r.it); f.qty.value = 1; if (cs().askCopies) f.copies.value = 1; f.querySelectorAll('[name=addons]').forEach(c => c.checked = false); fresh = cart.length - 1; upd(); fresh = -1; toast('Item added. Add another or continue below.'); };
 
   let ups = [], rcpt = null;
-  const showUps = () => { $('#upl').innerHTML = ups.map((x, i) => `<li><span>${esc(x.name)} <small>${kb(x.size)}</small></span><button type="button" class="btn ghost sm" data-ru="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></li>`).join('');
+  const showUps = () => { $('#envf').innerHTML = ups.map(x => `<li>${esc(x.name)}</li>`).join(''); $('#upl').innerHTML = ups.map((x, i) => `<li><span>${esc(x.name)} <small>${kb(x.size)}</small></span><button type="button" class="btn ghost sm" data-ru="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></li>`).join('');
     $('#rcl').innerHTML = rcpt ? `<li><span>${esc(rcpt.name)} <small>${kb(rcpt.size)}</small></span><button type="button" class="btn ghost sm" data-rr="1">Remove</button></li>` : ''; };
   const pick = inp => { const er = [];
     [...inp.files].forEach(x => { const m = inp.name === 'rcpt' ? checkFile(x, 'receipt') : checkFile(x, 'file') || (ups.length >= MAX_FILES ? `You can upload up to ${MAX_FILES} files per order.` : '') || (ups.some(y => y.name === x.name && y.size === x.size) ? `${x.name} is already added.` : '');
@@ -412,7 +458,11 @@ views.order = sid => {
     if (e.target.name === 'sid') fillS(); else if (e.target.name === 'group') fillSub(); else if (e.target.name === 'sub') fillO(); upd(); }; f.oninput = e => { if (e.target.type !== 'file') upd(); };
   f.onclick = e => { if (e.target.id === 'addI') addItem(); const b = e.target.closest('[data-rm]'); if (b) { cart.splice(+b.dataset.rm, 1); upd(); }
     const ru = e.target.closest('[data-ru]'); if (ru) { ups.splice(+ru.dataset.ru, 1); showUps(); } if (e.target.closest('[data-rr]')) { rcpt = null; showUps(); } };
-  fillS(); upd();
+  fillS();
+  /* choices from the hero quote sheet */
+  const Q = pendingQuote; pendingQuote = null;
+  if (Q && (!sid || +sid === Q.sid) && findV(S.find(s => s.id === Q.sid), Q.group, Q.opt, Q.sub)) { f.sid.value = Q.sid; fillS(); f.group.value = Q.group; fillSub(); f.sub.value = Q.sub; fillO(); f.opt.value = Q.opt; f.qty.value = Q.qty; f.copies.value = Q.copies; }
+  upd();
   const applyCap = c => { const n = capNote(c); $('#capn').innerHTML = n; $('#osub').disabled = !!n; };
   applyCap(localCap()); sb.rpc('order_capacity').then(r => { if (!r.error && r.data && f.isConnected) applyCap(r.data); });
   f.fbname.value = u.fbName || ''; if (u.prefPay) f.querySelector(`[name=pay][value="${u.prefPay}"]`).checked = true; upd();
@@ -433,12 +483,12 @@ views.order = sid => {
         fail = await uploadAll(id, list, (n, t, name) => { const el = $('#upst'); if (el) el.textContent = `Order ${id} placed. Uploading ${n} of ${t}: ${name}…`; }); }
       if ((d.fbname || '').trim()) db.me.fbName = d.fbname.trim(); db.me.prefPay = d.pay;
       await loadOrders(); toast('Order ' + id + ' placed'); goTo('#dashboard');
-      setTimeout(() => ask('Order ' + id + ' placed', fail.length ? `<p class="err">These didn't upload: ${fail.map(esc).join(', ')}.</p><p>In My account, press <b>Add files</b> next to order <b>${esc(id)}</b> to try again, or send them on our Facebook page with the order number.</p>${fbUrl() ? `<p>${fbA('Open Facebook page ↗', 'btn ghost sm')}</p>` : ''}` : ups.length ? `<p>We received your ${ups.length === 1 ? 'file' : ups.length + ' files'}. We'll start printing soon. You can follow the status in My account.</p>` : fbPrompt(id)), 80);
+      setTimeout(() => ask('Order ' + id + ' placed', receivedStamp(id) + (fail.length ? `<p class="err">These didn't upload: ${fail.map(esc).join(', ')}.</p><p>In My account, press <b>Add files</b> next to order <b>${esc(id)}</b> to try again, or send them on our Facebook page with the order number.</p>${fbUrl() ? `<p>${fbA('Open Facebook page ↗', 'btn ghost sm')}</p>` : ''}` : ups.length ? `<p>We received your ${ups.length === 1 ? 'file' : ups.length + ' files'}. We'll start printing soon. You can follow the status in My account.</p>` : fbPrompt(id))), 80);
     });
   };
 };
 const normId = n => { const t = String(n || '').trim().toUpperCase(), m = t.match(/^(?:PQ)?[-\s]?(\d{4,})$/); return m ? 'PQ-' + m[1] : t; };
-let trackV = '', pendingReorder = null;
+let trackV = '', pendingReorder = null, pendingQuote = null;
 const localCap = () => ({paused: db.settings.paused === true, message: db.settings.pauseMsg || '', remaining: null});
 const capNote = c => c?.paused ? `<p class="note warn-note"><b>We're not taking new online orders right now.</b> ${esc(c.message || 'Please check back later, or message us on Facebook.')}</p>` : c?.remaining === 0 ? `<p class="note warn-note"><b>We've reached today's limit for online orders.</b> Please order again tomorrow, or message us on Facebook.</p>` : '';
 const pauseNote = () => capNote(localCap());
@@ -455,10 +505,12 @@ views.track = id => {
     if (o?.locked) return box.innerHTML = `<p class="err">Too many incorrect tries for this order. Please wait about ${+o.retryMin || 15} minute(s) and try again, or message us on our Facebook page.</p>`;
     if (!o) return box.innerHTML = `<p class="err">We couldn't find an order matching those details. Check the order number and the mobile number or email, then try again.</p>`;
     const i = STATUS.indexOf(o.status);
-    box.innerHTML = `<div class="card stack"><div class="row between"><h3 style="margin:0">${esc(o.id)}</h3>${badge(o.status)}</div>${o.status === 'Cancelled' ? '' : plates(o.status)}
+    const off = o.status === 'Cancelled', pick = off ? 'Cancelled' : o.status === 'Completed' ? 'Picked up' : pickupText(o) || '–';
+    box.innerHTML = `<article class="stub"><div class="card stack stub-main"><div class="row between"><h3 style="margin:0">Order status</h3>${badge(o.status)}</div>${o.status === 'Cancelled' ? '' : plates(o.status)}
 ${o.status === 'Ready for pickup' ? `<p class="ready"><b>Your order is ready for pickup.</b><br>${esc(db.settings.address)}<br>${esc(db.settings.hours)}${paid(o) ? '' : o.pay === 'cop' ? `<br>Please bring ${peso(o.total)}.` : ''}</p>` : ''}
 ${o.status === 'Pending' && o.filesVia === 'facebook' ? `<p class="note">Haven't sent your files yet? Log in and use <b>Add files</b> in My account, or message them to our Facebook page with order number <b>${esc(o.id)}</b>. ${fbA('Open Facebook page ↗')}</p>` : ''}
-${etaNote(o)}${itemsOf(o).map(it => `<p style="margin:0">${itemLine(it)}</p>`).join('')}<p style="margin:0"><b>Total ${peso(o.total)}</b> · ${badge(o.payStatus)}</p><small>Placed ${fmt(o.date)}${o.updated ? ' · Last update ' + fmt(o.updated) : ''}</small></div>`; };
+${etaNote(o)}${itemsOf(o).map(it => `<p style="margin:0">${itemLine(it)}</p>`).join('')}<small>Placed ${fmt(o.date)}${o.updated ? ' · Last update ' + fmt(o.updated) : ''}</small></div>
+<div class="card stub-tear"><small>${off ? 'Order' : 'Claim stub'}</small><b class="stub-id">${esc(o.id)}</b><dl><div><dt>Total</dt><dd>${peso(o.total)}</dd></div><div><dt>Payment</dt><dd>${badge(o.payStatus)}</dd></div><div><dt>Pickup</dt><dd>${esc(pick)}</dd></div></dl>${off || o.status === 'Completed' ? '' : '<small>Take a screenshot to show at the counter.</small>'}</div></article>`; };
   $('#tf').onsubmit = e => { e.preventDefault(); trackV = e.target.v.value.trim(); const n = normId(e.target.n.value);
     if ((trackV && !kindOf(trackV)) || (!trackV && !cur())) { $('#terr').innerHTML = '<li>Enter the full mobile number (09XXXXXXXXX) or the email used on the order.</li>'; return; } $('#terr').innerHTML = ''; if (location.hash === '#track/' + n) show(n); else location.hash = '#track/' + n; };
   if (q) show(q);
@@ -586,7 +638,7 @@ const vrow = (v = {}) => `<div class="rowf v"><input name="vg" placeholder="e.g.
 const crow = (c = {}) => `<div class="rowf c"><input name="cl" placeholder="Heading, e.g. Size" aria-label="Choice heading" value="${esc(c.label)}"><input name="cv" placeholder="Mini (2.1×3.4 in), Classic (3.5×4.2 in)" aria-label="Values" value="${esc((c.values || []).join(', '))}"><button type="button" class="btn ghost sm" data-act="rmRow" aria-label="Remove">×</button></div>`;
 const arow = (a = {}) => `<div class="rowf a"><input name="al" placeholder="Add-on, e.g. Matte finish" aria-label="Add-on" value="${esc(a.label)}"><input name="ap" type="number" min="0" step="0.5" placeholder="₱" aria-label="Price" value="${a.price ?? ''}"><button type="button" class="btn ghost sm" data-act="rmRow" aria-label="Remove">×</button></div>`;
 const sure = (title, msg, label, fn) => { ask(title, `<p>${msg}</p>`, label, fn); return false; };
-const enterAs = async () => { await loadAll(); if (!db.me) { toast('Could not load your account. Please try again.', 'bad'); return; } nav(); toast(`Welcome, ${db.me.name.split(' ')[0] || 'back'}!`); goTo(db.me.role === 'admin' ? '#admin' : '#dashboard'); };
+const enterAs = async () => { await loadAll(); if (!db.me) { toast('Could not load your account. Please try again.', 'bad'); return; } nav(); toast(`Welcome, ${db.me.name.split(' ')[0] || 'back'}!`); goTo(db.me.role === 'admin' ? '#admin' : pendingQuote ? '#order/' + pendingQuote.sid : '#dashboard'); };
 const closedPanel = () => { const t = todayIso(), l = (db.settings.closed || []).filter(c => (c.to || c.from) >= t).sort((a, b) => a.from < b.from ? -1 : 1);
   return `<h3 style="margin-top:32px">Closed days</h3><div class="card stack" style="max-width:520px"><p style="margin:0">Holidays or days off. On these dates the "Open now" badge shows closed and pickup estimates skip the day.</p>
 <ul class="flist">${l.map(c => `<li><span><b>${rangeText(c, 1)}</b>${c.reason ? ' · ' + esc(c.reason) : ''}</span><button type="button" class="btn ghost sm" data-act="rmClosed" data-id="${esc(c.from)}|${esc(c.to || c.from)}">Remove</button></li>`).join('')}</ul>

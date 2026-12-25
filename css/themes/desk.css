@@ -1,26 +1,49 @@
-/* C · PAPER DESK (dev candidate)
-   A calm stationer's desk in soft window light.
-   Palette: stationery. Linen desk #E6DFD0, cotton paper #FFFDF8, blue-black fountain ink #1F2A4A, fountain blue #2F5D9E,
-   red pencil #C2412D, highlighter #F2DC4B, sticky note #FFF1A8, kraft #C9A77C.
-   Immersive bits: linen grain + window-light vignette, a pencil, paperclip and sticky note (with the real opening hours)
-   on the hero, a highlighter swipe across the headline, folded corners, a ruled-notebook "how it works" strip,
-   rubber-stamp status badges, a kraft envelope footer, sticky-note toasts, pages settling onto the desk. */
+/* PAPER DESK
+   A stationer's desk that follows the shop's day: morning sun, warm late afternoon, and a lamp when the shop is closed.
+   Palette: linen desk #E6DFD0, cotton paper #FFFDF8, blue-black ink #1F2A4A, fountain blue #2F5D9E, red pencil #C2412D,
+   highlighter #F2DC4B, sticky note #FFF1A8, kraft #D2B385; walnut desk #2B2620 at night.
+   Signature moment: the RECEIVED stamp when an order is placed. Everything else stays quiet. */
+
+/* paper tokens: on the page, and again on every paper surface so they stay paper when the lamp turns the desk dark */
+[data-theme=desk],[data-theme=desk] :is(.card,.ticket,.band,.note,.toast,.foot,.sticky,.errs,dialog){
+  --paper:#E6DFD0;--card:#FFFDF8;--ink:#1F2A4A;--on-ink:#FFFDF8;--mute:#474A57;--line:#D6CDBA;--line-btn:#C9C1AF;
+  --c:#2F5D9E;--m:#C2412D;--accent-text:#8E2914;--focus:#2F5D9E;--pick-bg:#EAF0F8;--chip-bg:#EFE8DA;
+  --ok:#2A6339;--ok-bg:#E3EEDD;--warn:#7A4E0C;--warn-bg:#F8ECCF;--bad:#8E2914;--bad-bg:#F8E2DA;--ready-line:#A9C9A9}
+:where([data-theme=desk]) :where(.card,.ticket,.note,.errs,dialog){color:var(--ink);scrollbar-color:#B9AE97 transparent}
 [data-theme=desk]{
-  --paper:#E6DFD0;--card:#FFFDF8;--ink:#1F2A4A;--on-ink:#FFFDF8;--mute:#555865;--line:#D6CDBA;
-  --c:#2F5D9E;--m:#C2412D;--y:#F2DC4B;--accent-text:#A8361F;--focus:#2F5D9E;
-  --top-bg:rgba(230,223,208,.93);--note-bg:#FFF6CF;--note-line:#E4D27A;--pick-bg:#EAF0F8;--chip-bg:#EFE8DA;
-  --ok:#2E6B3F;--ok-bg:#E3EEDD;--warn:#86560F;--warn-bg:#F8ECCF;--bad:#A8361F;--bad-bg:#F8E2DA;--ready-line:#A9C9A9;
-  --foot-bg:#C9A77C;--foot-fg:#2B2418;--foot-head:#1F2A4A;--band-bg:#FFFDF8;--band-fg:#555865;--band-head:#1F2A4A;
-  --toast-bg:#FFF1A8;--toast-fg:#1F2A4A;--backdrop:rgba(43,36,24,.45);
+  --y:#F2DC4B;--hl:.85;--top-bg:rgba(230,223,208,.93);--note-bg:#FFF6CF;--note-line:#E4D27A;
+  --foot-bg:#C9A77C;--foot-fg:#2B2418;--foot-head:#1F2A4A;--band-bg:#FFFDF8;--band-fg:#474A57;--band-head:#1F2A4A;
+  --toast-bg:#FFF1A8;--toast-fg:#1F2A4A;--backdrop:rgba(43,36,24,.45);--kraft:#D2B385;
   --r-card:3px;--r-btn:6px;--r-field:0;--f1:'Fraunces',Georgia,serif;--f-hand:'Caveat',cursive;
   --sheet-shadow:0 1px 1px rgba(60,48,30,.06),0 10px 24px -10px rgba(60,48,30,.3);
   --shadow-lift:0 1px 2px rgba(60,48,30,.08),0 22px 40px -14px rgba(60,48,30,.38);
+  --drop:drop-shadow(0 1px 1px rgba(60,48,30,.1)) drop-shadow(0 9px 10px rgba(60,48,30,.16));
   scrollbar-color:#B9AE97 var(--paper)
 }
-[data-theme=desk] ::selection{background:var(--y);color:var(--ink)}
-/* linen grain + soft light from a window at the top left */
-[data-theme=desk] body{background:radial-gradient(120% 90% at 0% 0%,rgba(255,252,240,.7),transparent 55%),radial-gradient(140% 120% at 100% 100%,rgba(120,98,60,.16),transparent 60%),var(--paper);background-attachment:fixed}
+/* the lamp: only what lies directly on the desk changes colour */
+[data-theme=desk][data-light=lamp]{
+  --paper:#2B2620;--ink:#F5ECDC;--on-ink:#241D16;--mute:#C9BCA5;--line:#51483B;--line-btn:#7A6E5C;
+  --c:#A9C8F0;--m:#EE8670;--accent-text:#F2A794;--focus:#8FB8EE;
+  --ok:#A9D8B0;--ok-bg:#24402B;--warn:#F0CF8A;--warn-bg:#46371B;--bad:#F2A792;--bad-bg:#4A2720;--ready-line:#456B4C;
+  --top-bg:rgba(43,38,32,.94);--hl:.32;--backdrop:rgba(10,8,5,.66);
+  --sheet-shadow:0 1px 1px rgba(0,0,0,.2),0 12px 26px -10px rgba(0,0,0,.6);--shadow-lift:0 22px 40px -14px rgba(0,0,0,.7);
+  --drop:drop-shadow(0 1px 1px rgba(0,0,0,.25)) drop-shadow(0 9px 10px rgba(0,0,0,.35))
+}
+[data-theme=desk] ::selection{background:var(--y);color:#1F2A4A}
+
+/* three fixed light layers behind the page (they fade by opacity), then linen grain on top */
+[data-theme=desk]::before,[data-theme=desk]::after,[data-theme=desk] body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity .8s ease}
+/* morning: sun through a window at the top left */
+[data-theme=desk]::before{background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 800' preserveAspectRatio='xMinYMin slice'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='9'/%3E%3C/filter%3E%3Cg fill='%23FFFBEA' opacity='.62' filter='url(%23b)'%3E%3Cpath d='M40 -40h190l130 250H170zM255 -40h190l130 250H385zM182 235h190l130 250H312zM397 235h190l130 250H527z'/%3E%3C/g%3E%3C/svg%3E") 0 0/cover no-repeat,
+  radial-gradient(140% 120% at 100% 100%,rgba(120,98,60,.1),transparent 60%)}
+/* afternoon: low amber sun from the right */
+[data-theme=desk] body::before{background:radial-gradient(90% 110% at 100% 12%,rgba(246,176,92,.42),rgba(240,170,90,.16) 55%,transparent 80%),linear-gradient(115deg,rgba(120,84,50,.1),transparent 45%)}
+/* lamp: a warm pool on a walnut desk */
+[data-theme=desk]::after{background:radial-gradient(58% 62% at 74% 30%,rgba(255,208,128,.2),rgba(255,190,100,.08) 52%,transparent 78%),#2B2620}
+[data-theme=desk][data-light=morning]::before,[data-theme=desk][data-light=afternoon] body::before,[data-theme=desk][data-light=lamp]::after{opacity:1}
 [data-theme=desk] body::after{content:"";position:fixed;inset:0;z-index:55;pointer-events:none;background:var(--grain-dark);opacity:.1;mix-blend-mode:multiply}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 [data-theme=desk] .hero-band{overflow-x:clip}
 [data-theme=desk] h1,[data-theme=desk] h2,[data-theme=desk] h3{letter-spacing:-.01em}
 [data-theme=desk] h1{font-weight:700;font-size:clamp(2.6rem,7vw,4.8rem)}
@@ -29,73 +52,148 @@
 [data-theme=desk] .reg::before,[data-theme=desk] .reg::after{display:none}
 /* highlighter swipe across "right." */
 [data-theme=desk] .reg em{position:relative;font-style:italic;font-weight:500;z-index:0}
-[data-theme=desk] .reg em::after{content:"";position:absolute;left:-.06em;right:-.08em;bottom:.08em;height:.42em;z-index:-1;background:var(--y);opacity:.85;border-radius:.1em .3em .2em .4em;transform-origin:0 50%;rotate:-1.5deg;animation:dk-swipe .7s var(--ease) .45s backwards}
+[data-theme=desk] .reg em::after{content:"";position:absolute;left:-.06em;right:-.08em;bottom:.08em;height:.42em;z-index:-1;background:var(--y);opacity:var(--hl);border-radius:.1em .3em .2em .4em;transform-origin:0 50%;rotate:-1.5deg;animation:dk-swipe .7s var(--ease) .45s backwards}
 @keyframes dk-swipe{from{transform:scaleX(0)}}
 
-/* paper sheets: soft shadow plus a folded top-right corner */
+/* paper sheets; the ones listed have a real folded corner: the paper is cut there and a flap lies over it */
 [data-theme=desk] .card{border-color:transparent;box-shadow:var(--sheet-shadow)}
-[data-theme=desk] .svc,[data-theme=desk] .sum,[data-theme=desk] .auth,[data-theme=desk] .ticket,[data-theme=desk] .cta,[data-theme=desk] #tr .card{position:relative}
-[data-theme=desk] .svc::before,[data-theme=desk] .sum::before,[data-theme=desk] .auth::before,[data-theme=desk] .ticket::before,[data-theme=desk] .cta::before,[data-theme=desk] #tr .card::before{
-  content:"";position:absolute;top:-1px;right:-1px;width:22px;height:22px;background:linear-gradient(to bottom left,var(--paper) 50%,#E4DCCB 50%);box-shadow:-1px 1px 2px rgba(60,48,30,.12)}
-[data-theme=desk] .svc{border-top:1px solid transparent}
-[data-theme=desk] .svc:hover{transform:translateY(-3px) rotate(-.3deg)}
-[data-theme=desk] .svc>.ic{background:var(--paper);border-radius:50%}
+[data-theme=desk] :is(.svc,.auth.card,.ticket,.cta){--fold:24px;position:relative;border:0;box-shadow:none;filter:var(--drop);
+  background:linear-gradient(225deg,transparent calc(var(--fold)*.707),var(--card) calc(var(--fold)*.707 + .6px))}
+[data-theme=desk] :is(.svc,.auth.card,.ticket,.cta)::before{content:"";position:absolute;z-index:1;top:0;right:0;width:var(--fold);height:var(--fold);border-bottom-left-radius:4px;
+  background:linear-gradient(225deg,transparent 50%,#CDBF9F 51%,#EFE7D6 78%)}
+
+/* services: each card shows the thing itself */
+[data-theme=desk] .svc:hover{transform:translateY(-3px) rotate(-.3deg);box-shadow:none}
 [data-theme=desk] .svc .price{font-family:var(--f1)}
-/* the order summary is clipped to the form */
-[data-theme=desk] .sum::after{content:"";position:absolute;top:-14px;left:28px;width:16px;height:44px;
-  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 64'%3E%3Cpath d='M8 16v30a6 6 0 0 0 12 0V11a9 9 0 0 0-18 0v37' fill='none' stroke='%238B8F99' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+[data-theme=desk] .svc .art{display:block;width:calc(100% + 44px);height:130px;margin:-22px -22px 10px;clip-path:polygon(0 0,calc(100% - var(--fold)) 0,100% var(--fold),100% 100%,0 100%)}
+[data-theme=desk] .oj{transition:transform .28s var(--ease)}
+@media(hover:hover) and (pointer:fine){
+  [data-theme=desk] .svc:hover .o1{transform:translate(-9px,-2px) rotate(-5deg)}
+  [data-theme=desk] .svc:hover .o2{transform:translate(7px,-3px) rotate(4deg)}
+}
 
-/* hero: a stack of sheets, the order on top, a pencil, a paperclip and a sticky note with the real hours */
-[data-theme=desk] .desk-art{position:relative;min-height:380px;display:grid;place-items:center}
-[data-theme=desk] .ds{position:absolute;width:min(300px,80%);height:74%;background:#F8F4EA;box-shadow:var(--sheet-shadow)}
-[data-theme=desk] .ds1{transform:rotate(7deg) translate(18px,6px)}
-[data-theme=desk] .ds2{background:#FCFAF3;transform:rotate(-4deg) translate(-12px,4px)}
-[data-theme=desk] .ticket{border-radius:2px;box-shadow:var(--shadow-lift);transform:rotate(1.5deg);transition:transform .4s var(--ease)}
-@media(hover:hover) and (pointer:fine){[data-theme=desk] .desk-art:hover .ticket{transform:rotate(0) translateY(-6px)}}
-[data-theme=desk] .ticket>b,[data-theme=desk] .ticket .tot b{font-family:var(--f1)}
-.desk-art .clip,.desk-art .sticky,.desk-art .pencil{display:none}
-[data-theme=desk] .desk-art .clip{display:block;position:absolute;z-index:2;width:18px;height:48px;left:calc(50% - 120px);top:calc(50% - 150px);color:#8B8F99;rotate:-8deg}
-[data-theme=desk] .desk-art .pencil{display:block;position:absolute;z-index:3;width:230px;height:18px;right:-14px;bottom:18px;rotate:-24deg;filter:drop-shadow(0 6px 4px rgba(60,48,30,.25))}
-[data-theme=desk] .desk-art .sticky{display:block;position:absolute;z-index:3;left:-6px;bottom:26px;width:128px;padding:14px 12px 16px;background:#FFF1A8;color:var(--ink);rotate:-5deg;
-  font:600 1.12rem/1.15 var(--f-hand);box-shadow:0 12px 18px -10px rgba(60,48,30,.45);clip-path:polygon(0 0,100% 0,100% 88%,88% 100%,0 100%)}
-[data-theme=desk] .desk-art .sticky b{display:block;font-size:1.35rem;color:var(--m)}
-/* a faint coffee ring on the desk */
-[data-theme=desk] .desk-art::after{content:"";position:absolute;right:6%;top:2%;width:110px;height:110px;border-radius:50%;pointer-events:none;
-  background:radial-gradient(circle,transparent 58%,rgba(120,80,40,.16) 60%,rgba(120,80,40,.05) 64%,transparent 67%)}
+/* shop info: a tear-off calendar next to the facts */
+[data-theme=desk] .shopinfo{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;align-items:stretch}
+[data-theme=desk] .shopinfo .facts{grid-template-columns:1fr 1fr;align-content:center;overflow-wrap:anywhere}
+[data-theme=desk] .cal{display:grid;grid-template-columns:132px minmax(0,1fr);gap:22px;align-items:center}
+[data-theme=desk] .cal-page{position:relative;display:grid;text-align:center;background:#fff;box-shadow:0 0 0 1px var(--line),0 4px 0 -1px #F3EDDF,0 4px 0 0 var(--line),0 8px 0 -2px #F3EDDF,0 8px 0 -1px var(--line);font-weight:600;font-size:.9rem;padding-bottom:10px}
+[data-theme=desk] .cal-page span:first-child{background:var(--m);color:#fff;padding:12px 4px 5px}
+[data-theme=desk] .cal-page::before{content:"";position:absolute;top:5px;left:0;right:0;height:5px;background:radial-gradient(circle,#7d2415 2.4px,transparent 2.8px) 0 0/33% 100%}
+[data-theme=desk] .cal-page b{font:700 3.6rem/1.15 var(--f1)}
+[data-theme=desk] .cal-now{margin:0 0 10px;font:600 1.4rem/1.15 var(--f-hand);color:var(--c)}
+[data-theme=desk] .cal ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center}
+[data-theme=desk] .cal li{position:relative;display:grid;line-height:1.3}
+[data-theme=desk] .cal li small{font-size:.72rem;color:var(--mute)}
+[data-theme=desk] .cal li:first-child b{justify-self:center;min-width:1.9em;background:linear-gradient(transparent 45%,var(--y) 45% 92%,transparent 92%)}
+[data-theme=desk] .cal li.shut b{color:var(--mute);font-weight:500}
+[data-theme=desk] .cal li.shut::after{content:"";position:absolute;left:50%;bottom:.05em;width:28px;height:24px;margin-left:-14px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 24'%3E%3Cpath d='M4 4c7 5 13 10 20 17M24 3C17 8 11 14 4 21' fill='none' stroke='%23C2412D' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;opacity:.8}
+[data-theme=desk] .cal-why{margin:10px 0 0;font-size:.85rem;color:var(--mute)}
+@media(max-width:900px){[data-theme=desk] .shopinfo{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){[data-theme=desk] .cal{grid-template-columns:96px minmax(0,1fr);gap:14px;padding:18px 14px}[data-theme=desk] .cal-page b{font-size:2.6rem}[data-theme=desk] .shopinfo .facts{grid-template-columns:1fr}}
 
+/* hero: the quote sheet on a stack of paper, under the lamp, with a clip, a sticky note and a pencil around it */
+[data-theme=desk] .hero2{padding-top:44px}
+[data-theme=desk] .desk-art{position:relative;display:grid;justify-items:center;padding:34px 0 64px}
+[data-theme=desk] .ds{position:absolute;width:min(330px,88%);top:44px;bottom:74px;background:#F1EBDD;box-shadow:var(--sheet-shadow)}
+[data-theme=desk] .ds1{transform:rotate(5deg) translate(12px,4px)}
+[data-theme=desk] .ds2{background:#F8F4EA;transform:rotate(-3.5deg) translate(-8px,4px)}
+[data-theme=desk] .ticket{border-radius:2px;transform:none}
+[data-theme=desk] .quote{z-index:1;width:min(350px,94%);display:grid;gap:12px;padding:26px 24px 20px}
+[data-theme=desk] .quote .cmyk{margin:0 26px 0 0}
+[data-theme=desk] .quote .cols{grid-template-columns:1fr 1fr}
+[data-theme=desk] .quote .cols:has([hidden]){grid-template-columns:1fr}
+[data-theme=desk] .quote select{text-overflow:ellipsis}
+[data-theme=desk] .quote .tot{margin:0;font-weight:600}
+[data-theme=desk] .quote output{display:block;font:600 2.7rem/1 var(--f-hand),var(--f1);color:var(--c)}
+[data-theme=desk] .quote output::first-letter{font-size:.68em}
+[data-theme=desk] .quote .hint{text-align:center;letter-spacing:0;font-weight:400}
+.desk-art .clip,.desk-art .sticky,.desk-art .pencil,.desk-art .lamp{display:none}
+[data-theme=desk] .desk-art .clip{display:block;position:absolute;z-index:2;width:18px;height:48px;left:calc(50% + 96px);top:14px;color:#8B8F99;rotate:6deg}
+[data-theme=desk] .desk-art .pencil{display:block;position:absolute;z-index:3;width:210px;height:17px;right:0;bottom:26px;rotate:-7deg;filter:drop-shadow(0 6px 4px rgba(60,48,30,.25))}
+[data-theme=desk] .desk-art .sticky{display:block;position:absolute;z-index:3;left:0;bottom:0;width:126px;padding:10px 12px 14px;background:#FFF1A8;color:#1F2A4A;rotate:-5deg;
+  font:600 1.08rem/1.12 var(--f-hand);clip-path:polygon(0 0,100% 0,100% 86%,88% 100%,0 100%)}
+[data-theme=desk] .desk-art .sticky b{display:block;font-size:1.3rem;color:#A8331F}
+/* the lamp hangs in from the top edge and fades in when the shop is closed */
+[data-theme=desk] .desk-art .lamp{display:block;position:absolute;z-index:0;width:220px;top:-44px;left:calc(50% - 110px);opacity:0;transition:opacity .8s ease;pointer-events:none}
+[data-theme=desk][data-light=lamp] .desk-art .lamp{opacity:1}
+[data-theme=desk] .desk-art::before{content:"";position:absolute;inset:-70px -12% 0;pointer-events:none;opacity:0;transition:opacity .8s ease;background:radial-gradient(50% 58% at 50% 38%,rgba(255,206,122,.42),transparent)}
+[data-theme=desk][data-light=lamp] .desk-art::before{opacity:1}
+[data-theme=desk][data-light=lamp] .desk-art{padding-top:60px}
+[data-theme=desk][data-light=lamp] .ds{top:70px}
+[data-theme=desk][data-light=lamp] .desk-art .clip{top:40px}
 /* quiet controls; fields are lines you write on */
 [data-theme=desk] .btn:not(.ghost):hover{transform:none;background:var(--c);border-color:var(--c)}
 [data-theme=desk] .btn:active{transform:scale(.97)}
-[data-theme=desk] .btn.ghost{border-color:#C9C1AF}
-[data-theme=desk] #links a.on{box-shadow:inset 0 -2px 0 var(--m)}
+[data-theme=desk] .btn.ghost{border-color:var(--line-btn)}
+[data-theme=desk] .btn.ghost:hover{border-color:var(--ink)}
+[data-theme=desk] #links a.on{box-shadow:none;background:linear-gradient(var(--m),var(--m)) 0 100%/100% 2px no-repeat}
 [data-theme=desk] input:not([type=checkbox]):not([type=radio]):not([type=file]),[data-theme=desk] select,[data-theme=desk] textarea{border:0;border-bottom:1.5px solid #B9AE97;background:transparent;padding-left:2px}
 [data-theme=desk] textarea{background:repeating-linear-gradient(transparent 0 25px,#E3DACA 25px 26px);line-height:26px}
 [data-theme=desk] input:focus,[data-theme=desk] select:focus,[data-theme=desk] textarea:focus{box-shadow:0 1.5px 0 var(--c);border-bottom-color:var(--c)}
 /* status badges are rubber stamps */
 [data-theme=desk] .badge:not(.ob){background:transparent;border:1.5px solid currentColor;border-radius:4px;text-transform:uppercase;font-size:.66rem;letter-spacing:.08em;font-weight:700;rotate:-2deg;padding:1px 8px;opacity:.9}
 [data-theme=desk] .badge:not([class*=b-]){color:var(--mute)}
+[data-theme=desk] :is(dialog,.note,.errs,.ready,.flist li){border-radius:4px}
 [data-theme=desk] .toast{border-left:0;border-radius:0;rotate:-1.5deg;box-shadow:0 14px 20px -12px rgba(60,48,30,.5);font-weight:600}
 
 /* how it works: a strip of ruled notebook paper */
 [data-theme=desk] .band{color:var(--ink);box-shadow:var(--sheet-shadow);
   background:linear-gradient(90deg,transparent 47px,rgba(194,65,45,.45) 47px 48px,transparent 48px),repeating-linear-gradient(transparent 0 31px,rgba(47,93,158,.18) 31px 32px),var(--band-bg)}
-[data-theme=desk] .band ol.steps li::before{background:transparent;color:var(--m);border:0;font:600 1.6rem var(--f-hand)}
-[data-theme=desk] .band ol.steps li::before{content:counter(s) "."}
+[data-theme=desk] .band ol.steps li::before{content:counter(s) ".";background:transparent;color:var(--m);border:0;font:600 1.6rem var(--f-hand)}
 
 /* footer: a kraft envelope with stitched edge */
 [data-theme=desk] .foot{position:relative}
 [data-theme=desk] .foot::before{content:"";position:absolute;left:0;right:0;top:10px;border-top:2px dashed rgba(43,36,24,.35)}
 [data-theme=desk] .foot a{color:var(--ink)}
 
-/* order page: the live sheet is the star of the summary */
-[data-theme=desk] .paper{padding:16px;margin:4px -6px 14px;background:var(--paper);border-radius:3px}
-[data-theme=desk] .paper-sheet{height:128px;width:calc(128px * var(--ar));border:0;box-shadow:var(--sheet-shadow);transform:rotate(-1.5deg);padding:14px 10px}
-[data-theme=desk] .paper small{font:600 1.05rem var(--f-hand);color:var(--ink)}
-/* progress: pencil lines, the current step circled in red pencil */
-[data-theme=desk] .plates i{height:3px;border-radius:0;background:#D3CCBC}
-[data-theme=desk] .plates li.on i{background:var(--ink)}
-[data-theme=desk] .plates li[aria-current] span{justify-self:start;box-shadow:0 0 0 1.5px var(--m);border-radius:999px 820px 900px 760px;padding:0 6px;rotate:-2deg}
+/* order summary: a kraft job envelope; items are slips, uploaded files are clipped to the front */
+[data-theme=desk] .sum{--card:var(--kraft);--mute:#4A3F2C;--line:#A98F63;background:var(--kraft);padding-top:66px}
+[data-theme=desk] .sum::before{content:"";position:absolute;inset:0 0 auto;height:46px;background:#C3A272;clip-path:polygon(0 0,100% 0,94% 100%,6% 100%)}
+[data-theme=desk] .sum::after{content:"";position:absolute;top:32px;left:calc(50% - 11px);width:22px;height:22px;border-radius:50%;background:radial-gradient(circle,#7A2A1B 2px,#B4452F 3px 9px,#7A2A1B 10px);box-shadow:0 2px 3px rgba(60,48,30,.35)}
+[data-theme=desk] .env-slip{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:9px 11px;background:#FFFDF8;box-shadow:0 1px 3px rgba(60,48,30,.28)}
+[data-theme=desk] .env-slip:nth-of-type(odd){rotate:-.6deg}[data-theme=desk] .env-slip:nth-of-type(even){rotate:.5deg}
+[data-theme=desk] .env-slip.draft{background:rgba(255,253,248,.55);box-shadow:none;outline:1.5px dashed #8A7149;outline-offset:-1px}
+[data-theme=desk] .env-slip.new{animation:dk-slip .3s var(--ease)}
+@keyframes dk-slip{from{opacity:0;transform:translateY(-34px)}}
+[data-theme=desk] .env-files{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}
+[data-theme=desk] .env-files:empty{display:none}
+[data-theme=desk] .env-files li{position:relative;padding:6px 10px 6px 32px;background:#EAF0F8;font-size:.85rem;overflow-wrap:anywhere;box-shadow:0 1px 2px rgba(60,48,30,.25)}
+[data-theme=desk] .env-files li::before{content:"";position:absolute;left:10px;top:-5px;width:12px;height:32px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 64'%3E%3Cpath d='M8 16v30a6 6 0 0 0 12 0V11a9 9 0 0 0-18 0v37' fill='none' stroke='%236B7080' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+[data-theme=desk] .paper{padding:14px;margin:4px 0 14px;background:rgba(255,253,248,.42);border-radius:3px}
+[data-theme=desk] .paper-sheet{height:120px;width:calc(120px * var(--ar));border:0;box-shadow:var(--sheet-shadow);background:#FFFDF8;--line:#D6CDBA;transform:rotate(-1.5deg);padding:14px 10px}
+[data-theme=desk] .paper small{font:600 1.15rem/1.1 var(--f-hand);color:var(--ink)}
+@media(max-width:820px){[data-theme=desk] .sum{position:relative}}
+
+/* signature moment: the RECEIVED stamp lands when an order is placed */
+[data-theme=desk] .rcvd-pad{display:grid;place-items:center;padding:20px 0 22px;margin-bottom:14px;background:repeating-linear-gradient(transparent 0 25px,#EDE5D5 25px 26px)}
+[data-theme=desk] .rcvd{display:grid;justify-items:center;gap:2px;padding:8px 26px 9px;border:3px solid var(--m);border-radius:8px;outline:1.5px solid var(--m);outline-offset:3px;color:var(--m);rotate:-6deg;text-transform:uppercase;line-height:1.15;mix-blend-mode:multiply;animation:dk-stamp .3s cubic-bezier(.3,0,.2,1) .25s backwards}
+[data-theme=desk] .rcvd span{font-weight:600;letter-spacing:.24em;margin-right:-.24em}
+[data-theme=desk] .rcvd b{font:700 2.1rem/1.1 var(--f1)}
+[data-theme=desk] .rcvd small{font-weight:600;letter-spacing:.1em}
+@keyframes dk-stamp{0%{opacity:0;transform:scale(1.9)}65%{opacity:1;transform:scale(.95)}100%{transform:none}}
+
+/* tracking result: status sheet with a tear-off claim stub */
+[data-theme=desk] .stub{filter:var(--drop)}
+[data-theme=desk] .stub>.card{border:0;box-shadow:none;border-radius:0;--n:10px}
+[data-theme=desk] .stub-main{background:radial-gradient(circle var(--n) at 0 100%,transparent 97%,var(--card)) 0 0/51% 100% no-repeat,radial-gradient(circle var(--n) at 100% 100%,transparent 97%,var(--card)) 100% 0/51% 100% no-repeat}
+[data-theme=desk] .stub-tear{position:relative;text-align:center;background:radial-gradient(circle var(--n) at 0 0,transparent 97%,var(--card)) 0 0/51% 100% no-repeat,radial-gradient(circle var(--n) at 100% 0,transparent 97%,var(--card)) 100% 0/51% 100% no-repeat}
+[data-theme=desk] .stub-tear::before{content:"";position:absolute;top:-1px;left:16px;right:16px;border-top:2px dashed #B9AE97}
+[data-theme=desk] .stub-tear small{color:var(--mute);font-weight:600}
+[data-theme=desk] .stub-id{display:block;font:700 clamp(2.4rem,11vw,3.3rem)/1.15 var(--f1);letter-spacing:.01em}
+[data-theme=desk] .stub-tear dl{margin:12px 0;display:flex;flex-wrap:wrap;justify-content:space-around;gap:12px}
+[data-theme=desk] .stub-tear dt{font-size:.8rem;color:var(--mute)}[data-theme=desk] .stub-tear dd{margin:0;font-weight:600}
+
+/* progress: four desk trays, the customer's sheet sits in the current one */
+[data-theme=desk] .plates{gap:10px;margin:26px 0 14px}
+[data-theme=desk] .plates li{text-align:center;justify-items:center}
+[data-theme=desk] .plates i{position:relative;width:100%;max-width:92px;height:24px;border:2px solid #B9AE97;border-top:0;border-radius:0 0 6px 6px;background:#EFE8DA}
+[data-theme=desk] .plates li.on i{border-color:var(--ink);background:#D5DDEA}
+[data-theme=desk] .plates li[aria-current] i::before{content:"";position:absolute;left:50%;bottom:7px;width:36px;height:34px;margin-left:-18px;background:repeating-linear-gradient(transparent 0 5px,#8E97AE 5px 6.5px) 50% 6px/22px 20px no-repeat,#fff;box-shadow:0 0 0 1px #B9AE97;rotate:-4deg}
+[data-theme=desk] .plates li[aria-current] i::after{content:"";position:absolute;inset:auto -2px -2px;height:16px;border:2px solid var(--ink);border-radius:0 0 6px 6px;background:#D5DDEA}
+[data-theme=desk] .plates li[aria-current] span{box-shadow:0 0 0 1.5px var(--m);border-radius:999px 820px 900px 760px;padding:0 6px;rotate:-2deg}
 
 /* page change: the sheet settles onto the desk */
 [data-theme=desk] #app.enter{animation:dk-settle .45s var(--ease)}
-@keyframes dk-settle{from{opacity:0;transform:translateY(14px) rotate(.35deg)}}
+@keyframes dk-settle{from{opacity:0;transform:translateY(14px)}}
+/* the shared reduced-motion rule does not reach pseudo-elements */
+@media(prefers-reduced-motion:reduce){[data-theme=desk]::before,[data-theme=desk]::after,[data-theme=desk] ::before,[data-theme=desk] ::after{transition:none!important;animation:none!important}}

@@ -37,6 +37,7 @@ When the address changes, also update Supabase → Authentication → URL Config
 |---|---|
 | `index.html` | Page shell, Content-Security-Policy, script tags |
 | `js/app.js` | The whole app: views, admin panel, Supabase calls |
+| `js/desk.js` | Desk theme behaviour: day-to-night light, and a preview panel that is hidden on the live site |
 | `js/data.js` | Shared constants (order statuses) |
 | `css/styles.css` | Styles |
 | `assets/` | Logo |

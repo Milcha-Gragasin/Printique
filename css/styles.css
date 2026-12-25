@@ -173,7 +173,7 @@ body.wide .wrap{max-width:1280px}
 .card.auth{width:min(440px,calc(100% - 32px))}
 @media(max-width:900px){.adm{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:820px){
-  .logo-mark{width:44px;height:44px}.ob{font-size:.72rem;margin-left:4px;padding:2px 8px}
+  .logo-mark{width:44px;height:44px}.ob{font-size:.72rem;margin-left:4px;padding:4px 10px;flex:1 1 120px;min-width:0;max-width:max-content;line-height:1.25;border-radius:14px}.ob::before{flex:none}
   .bar-nav{flex-wrap:wrap}.wrap.sec{padding:28px 16px}.adm{padding-left:16px;padding-right:16px}
   .hero2{padding-top:32px}.cta{padding:24px}.stats{grid-template-columns:repeat(2,1fr)}.stat b{font-size:1.5rem}
   #toasts{left:16px;right:16px}
